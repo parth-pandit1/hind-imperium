@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hind-imperium"
+version = "0.1.0"
+description = "Malware Analysis & Threat Intelligence Platform"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.104,<1",
+    "uvicorn[standard]>=0.24,<1",
+    "pydantic>=2,<3",
+    "pydantic-settings>=2,<3",
+    "sqlalchemy>=2,<3",
+    "psycopg2-binary>=2.9,<3",
+    "alembic>=1.13,<2",
+    "celery[redis]>=5.3,<6",
+    "redis>=5,<6",
+    "httpx>=0.25,<1",
+    "structlog>=23,<25",
+    "python-multipart>=0.0.6",
+]
+
+[project.optional-dependencies]
+analysis = [
+    "yara-python>=4,<5",
+    "pefile>=2023,<2027",
+    "python-magic>=0.4,<1",
+]
+dev = [
+    "pytest>=7,<9",
+    "pytest-asyncio>=0.23,<1",
+    "httpx>=0.25,<1",
+    "ruff>=0.1,<1",
+    "mypy>=1.7,<2",
+    "pre-commit>=3,<4",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = "test_*.py"
