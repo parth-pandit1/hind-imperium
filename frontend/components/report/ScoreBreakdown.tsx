@@ -18,38 +18,38 @@ export function ScoreBreakdown({ factors }: ScoreBreakdownProps) {
 
   return (
     <TooltipProvider>
-      <div className="space-y-3.5">
-        <h4 className="text-xs uppercase font-bold tracking-wider text-muted-foreground">
+      <div className="space-y-3">
+        <h4 className="font-serif text-xs font-bold uppercase tracking-wider text-primary">
           Risk Breakdown Factors
         </h4>
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {factors.map((factor, idx) => {
             const ratio = factor.max_points > 0 ? (factor.points / factor.max_points) * 100 : 0
 
             return (
               <Tooltip key={idx}>
                 <TooltipTrigger asChild>
-                  <div className="group cursor-help space-y-1">
+                  <div className="group cursor-help space-y-1 text-left">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-foreground group-hover:text-cyan-400 transition-colors">
+                      <span className="font-medium text-foreground group-hover:text-accent transition-colors truncate max-w-[200px]">
                         {factor.name}
                       </span>
-                      <span className="font-mono text-muted-foreground">
-                        <strong className="text-foreground">{factor.points}</strong> / {factor.max_points} pts
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        <strong className="text-primary">{factor.points}</strong> / {factor.max_points} pts
                       </span>
                     </div>
 
                     <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
                       <div
-                        className="h-full bg-gradient-to-r from-amber-500 to-red-500 transition-all duration-500 rounded-full"
+                        className="h-full bg-accent transition-all duration-500 rounded-full"
                         style={{ width: `${Math.min(ratio, 100)}%` }}
                       />
                     </div>
                   </div>
                 </TooltipTrigger>
-                <TooltipContent side="top" className="max-w-xs text-xs">
-                  <p className="font-semibold text-foreground mb-0.5">{factor.name}</p>
-                  <p className="text-muted-foreground">{factor.reason}</p>
+                <TooltipContent side="top" className="max-w-xs text-xs bg-card border-border shadow-soft text-foreground p-2">
+                  <p className="font-semibold text-primary mb-0.5">{factor.name}</p>
+                  <p className="text-muted-foreground text-[11px]">{factor.reason}</p>
                 </TooltipContent>
               </Tooltip>
             )

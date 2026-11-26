@@ -1,17 +1,29 @@
 import Link from "next/link"
-import { ShieldAlert } from "lucide-react"
 
 export function Logo({ className }: { className?: string }) {
   return (
     <Link href="/" className={`group flex items-center space-x-2.5 ${className || ""}`}>
-      <div className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 p-1.5 shadow-[0_0_15px_rgba(6,182,212,0.35)] transition-transform duration-200 group-hover:scale-105">
-        <ShieldAlert className="h-full w-full text-slate-950 dark:text-slate-900" strokeWidth={2.4} />
+      {/* Editorial Crest/Shield SVG Icon */}
+      <div className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-soft transition-transform duration-200 group-hover:scale-105">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="h-4.5 w-4.5 text-[#FAF8F3]"
+        >
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          <path d="m9 12 2 2 4-4" stroke="#E07A1F" strokeWidth="2.5" />
+        </svg>
       </div>
+
       <div className="flex flex-col">
-        <span className="text-base font-bold tracking-tight text-foreground transition-colors group-hover:text-cyan-400">
+        <span className="font-serif text-lg font-bold tracking-tight text-primary transition-colors group-hover:text-accent">
           Hind Imperium
         </span>
-        <span className="hidden text-[10px] uppercase tracking-widest text-muted-foreground sm:inline-block">
+        <span className="text-[9px] uppercase tracking-wider text-muted-foreground -mt-1 font-medium">
           Threat Intelligence
         </span>
       </div>

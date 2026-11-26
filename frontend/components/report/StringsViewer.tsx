@@ -27,13 +27,10 @@ export function StringsViewer({ strings }: StringsViewerProps) {
   // Filter strings
   const filtered = React.useMemo(() => {
     return strings.filter((s) => {
-      // Tag filter
       if (selectedTag !== "all" && !s.tags?.includes(selectedTag)) {
         return false
       }
-
       if (!searchTerm) return true
-
       if (useRegex) {
         try {
           const re = new RegExp(searchTerm, "i")
@@ -48,13 +45,13 @@ export function StringsViewer({ strings }: StringsViewerProps) {
   }, [strings, searchTerm, useRegex, selectedTag])
 
   return (
-    <Card className="bg-card/40 border-border/60">
-      <CardHeader>
+    <Card className="border-border shadow-soft">
+      <CardHeader className="border-b border-border pb-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <CardTitle className="text-base font-semibold flex items-center gap-2">
-            <Terminal className="h-4 w-4 text-cyan-400" />
+          <CardTitle className="text-base font-serif font-bold text-primary flex items-center gap-2">
+            <Terminal className="h-4 w-4 text-accent" />
             <span>Extracted ASCII & Unicode Strings</span>
-            <span className="text-xs text-muted-foreground font-normal">
+            <span className="text-xs text-muted-foreground font-sans font-normal">
               ({filtered.length} of {strings.length} matches)
             </span>
           </CardTitle>
@@ -85,7 +82,7 @@ export function StringsViewer({ strings }: StringsViewerProps) {
 
         {/* Tag pills */}
         {allTags.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-2">
+          <div className="flex flex-wrap items-center gap-1.5 pt-3">
             <span className="text-[11px] text-muted-foreground flex items-center gap-1 mr-1">
               <Filter className="h-3 w-3" />
               Tags:
@@ -94,7 +91,7 @@ export function StringsViewer({ strings }: StringsViewerProps) {
               onClick={() => setSelectedTag("all")}
               className={`rounded px-2 py-0.5 text-[11px] font-mono transition-colors ${
                 selectedTag === "all"
-                  ? "bg-cyan-500/20 text-cyan-400 border border-cyan-500/40"
+                  ? "bg-accent/15 text-accent font-semibold border border-accent/30"
                   : "bg-secondary text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -106,7 +103,7 @@ export function StringsViewer({ strings }: StringsViewerProps) {
                 onClick={() => setSelectedTag(tag)}
                 className={`rounded px-2 py-0.5 text-[11px] font-mono transition-colors ${
                   selectedTag === tag
-                    ? "bg-cyan-500/20 text-cyan-400 border border-cyan-500/40"
+                    ? "bg-accent/15 text-accent font-semibold border border-accent/30"
                     : "bg-secondary text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -117,31 +114,31 @@ export function StringsViewer({ strings }: StringsViewerProps) {
         )}
       </CardHeader>
 
-      <CardContent>
-        <div className="max-h-[500px] overflow-y-auto rounded-lg border border-border/60 bg-slate-950 p-2 font-mono text-xs">
+      <CardContent className="pt-4">
+        <div className="max-h-[460px] overflow-y-auto rounded-lg border border-border bg-background-cream p-2 font-mono text-xs">
           {filtered.length === 0 ? (
             <div className="py-12 text-center text-muted-foreground">
               No matching strings found.
             </div>
           ) : (
-            <div className="divide-y divide-border/20">
+            <div className="divide-y divide-border">
               {filtered.map((s, idx) => (
                 <div
                   key={idx}
-                  className="flex items-center justify-between py-1.5 px-2 hover:bg-white/[0.03] transition-colors group"
+                  className="flex items-center justify-between py-2 px-2 hover:bg-card transition-colors group rounded"
                 >
                   <div className="flex items-center space-x-3 min-w-0 pr-2">
-                    <span className="text-[10px] text-muted-foreground/40 shrink-0 w-8">
+                    <span className="text-[10px] text-muted-foreground/60 shrink-0 w-8">
                       {idx + 1}
                     </span>
-                    <span className="text-slate-200 break-all select-all">{s.value}</span>
+                    <span className="text-foreground break-all select-all font-mono">{s.value}</span>
                   </div>
 
                   <div className="flex items-center space-x-2 shrink-0">
                     {s.tags?.map((t) => (
                       <span
                         key={t}
-                        className="rounded bg-cyan-500/10 px-1.5 py-0.2 text-[9px] text-cyan-400"
+                        className="rounded bg-accent/10 px-1.5 py-0.2 text-[9px] text-accent font-semibold"
                       >
                         {t}
                       </span>

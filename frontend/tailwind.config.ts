@@ -1,7 +1,6 @@
 import type { Config } from "tailwindcss"
 
 const config: Config = {
-  darkMode: ["class"],
   content: [
     "./app/**/*.{ts,tsx}",
     "./components/**/*.{ts,tsx}",
@@ -10,8 +9,8 @@ const config: Config = {
   theme: {
     container: {
       center: true,
-      padding: "2rem",
-      screens: { "2xl": "1400px" },
+      padding: "1.5rem",
+      screens: { "2xl": "1360px" },
     },
     extend: {
       colors: {
@@ -19,6 +18,7 @@ const config: Config = {
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
         background: "hsl(var(--background))",
+        "background-cream": "hsl(var(--background-cream))",
         foreground: "hsl(var(--foreground))",
         primary: {
           DEFAULT: "hsl(var(--primary))",
@@ -28,61 +28,65 @@ const config: Config = {
           DEFAULT: "hsl(var(--secondary))",
           foreground: "hsl(var(--secondary-foreground))",
         },
-        destructive: {
-          DEFAULT: "hsl(var(--destructive))",
-          foreground: "hsl(var(--destructive-foreground))",
+        accent: {
+          DEFAULT: "hsl(var(--accent))",
+          foreground: "hsl(var(--accent-foreground))",
+          hover: "hsl(var(--accent-hover))",
         },
         muted: {
           DEFAULT: "hsl(var(--muted))",
           foreground: "hsl(var(--muted-foreground))",
         },
-        accent: {
-          DEFAULT: "hsl(var(--accent))",
-          foreground: "hsl(var(--accent-foreground))",
+        card: {
+          DEFAULT: "hsl(var(--card))",
+          foreground: "hsl(var(--card-foreground))",
         },
         popover: {
           DEFAULT: "hsl(var(--popover))",
           foreground: "hsl(var(--popover-foreground))",
         },
-        card: {
-          DEFAULT: "hsl(var(--card))",
-          foreground: "hsl(var(--card-foreground))",
-        },
         severity: {
-          clean: "hsl(var(--severity-clean))",
-          low: "hsl(var(--severity-low))",
-          medium: "hsl(var(--severity-medium))",
-          high: "hsl(var(--severity-high))",
-          critical: "hsl(var(--severity-critical))",
+          clean: {
+            DEFAULT: "hsl(var(--severity-clean))",
+            bg: "hsl(var(--severity-clean-bg))",
+            border: "hsl(var(--severity-clean-border))",
+          },
+          low: {
+            DEFAULT: "hsl(var(--severity-low))",
+            bg: "hsl(var(--severity-low-bg))",
+            border: "hsl(var(--severity-low-border))",
+          },
+          medium: {
+            DEFAULT: "hsl(var(--severity-medium))",
+            bg: "hsl(var(--severity-medium-bg))",
+            border: "hsl(var(--severity-medium-border))",
+          },
+          high: {
+            DEFAULT: "hsl(var(--severity-high))",
+            bg: "hsl(var(--severity-high-bg))",
+            border: "hsl(var(--severity-high-border))",
+          },
+          critical: {
+            DEFAULT: "hsl(var(--severity-critical))",
+            bg: "hsl(var(--severity-critical-bg))",
+            border: "hsl(var(--severity-critical-border))",
+          },
         },
       },
       borderRadius: {
+        xl: "0.875rem",
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
       },
       fontFamily: {
-        sans: ["var(--font-sans)", "system-ui", "sans-serif"],
-        mono: ["var(--font-mono)", "monospace"],
+        serif: ["var(--font-serif)", "Fraunces", "Georgia", "serif"],
+        sans: ["var(--font-sans)", "Inter", "system-ui", "sans-serif"],
+        mono: ["var(--font-mono)", "JetBrains Mono", "monospace"],
       },
-      keyframes: {
-        "pulse-glow": {
-          "0%, 100%": { opacity: "0.4" },
-          "50%": { opacity: "0.8" },
-        },
-        "fade-in": {
-          from: { opacity: "0", transform: "translateY(8px)" },
-          to: { opacity: "1", transform: "translateY(0)" },
-        },
-        "slide-in": {
-          from: { opacity: "0", transform: "translateX(-8px)" },
-          to: { opacity: "1", transform: "translateX(0)" },
-        },
-      },
-      animation: {
-        "pulse-glow": "pulse-glow 2s ease-in-out infinite",
-        "fade-in": "fade-in 0.4s ease-out",
-        "slide-in": "slide-in 0.3s ease-out",
+      boxShadow: {
+        soft: "0 4px 20px -2px rgba(28, 27, 25, 0.05), 0 2px 6px -1px rgba(28, 27, 25, 0.03)",
+        "soft-md": "0 10px 30px -4px rgba(28, 27, 25, 0.07), 0 4px 10px -2px rgba(28, 27, 25, 0.04)",
       },
     },
   },

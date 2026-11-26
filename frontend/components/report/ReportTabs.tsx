@@ -38,10 +38,10 @@ export function ReportTabs({ scan }: ReportTabsProps) {
     scan.iocs.file_paths.length
 
   return (
-    <div className="w-full">
+    <div className="w-full space-y-4">
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <div className="border-b border-border/60 pb-2">
-          <TabsList className="bg-secondary/40 p-1">
+        <div className="border-b border-border pb-2 overflow-x-auto">
+          <TabsList className="bg-secondary/70 p-1">
             <TabsTrigger value="overview" className="gap-1.5 text-xs">
               <Layers className="h-3.5 w-3.5" />
               <span>Overview</span>

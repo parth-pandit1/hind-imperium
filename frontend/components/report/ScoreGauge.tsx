@@ -12,25 +12,24 @@ export function ScoreGauge({ score, severity }: ScoreGaugeProps) {
   const colors = getSeverityColor(severity)
 
   // SVG Circular progress math
-  const radius = 64
-  const stroke = 10
+  const radius = 60
+  const stroke = 9
   const normalizedRadius = radius - stroke * 2
   const circumference = normalizedRadius * 2 * Math.PI
   const strokeDashoffset = circumference - (score / 100) * circumference
 
   return (
-    <div className="relative flex flex-col items-center justify-center p-4">
-      <div className={`relative flex items-center justify-center rounded-full ${colors.glow} transition-shadow`}>
+    <div className="relative flex flex-col items-center justify-center p-2">
+      <div className="relative flex items-center justify-center">
         <svg height={radius * 2} width={radius * 2} className="-rotate-90">
-          {/* Background circle */}
+          {/* Background track circle */}
           <circle
-            stroke="currentColor"
+            stroke="#E8E4DA"
             fill="transparent"
             strokeWidth={stroke}
             r={normalizedRadius}
             cx={radius}
             cy={radius}
-            className="text-secondary/80"
           />
           {/* Active progress stroke */}
           <circle
@@ -48,21 +47,21 @@ export function ScoreGauge({ score, severity }: ScoreGaugeProps) {
         </svg>
 
         {/* Center label */}
-        <div className="absolute flex flex-col items-center justify-center">
-          <span className="text-3xl font-extrabold font-mono tracking-tight text-foreground">
+        <div className="absolute flex flex-col items-center justify-center text-center">
+          <span className="font-mono text-3xl font-extrabold tracking-tight text-primary">
             {score}
           </span>
-          <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
+          <span className="text-[9px] uppercase font-bold tracking-wider text-muted-foreground">
             / 100
           </span>
         </div>
       </div>
 
-      <div className="mt-3 text-center">
+      <div className="mt-2 text-center">
         <span
-          className={`inline-block rounded-md px-3 py-0.5 text-xs font-bold uppercase tracking-wider ${colors.bg} ${colors.text} border ${colors.border}`}
+          className={`inline-block rounded-md px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider border ${colors.bg} ${colors.text} ${colors.border}`}
         >
-          {severity} Threat
+          {severity} Severity
         </span>
       </div>
     </div>

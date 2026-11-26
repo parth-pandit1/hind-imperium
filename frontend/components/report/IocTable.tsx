@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { IocGroup } from "@/lib/types"
-import { defang, refang } from "@/lib/utils"
+import { defang } from "@/lib/utils"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -45,6 +45,15 @@ export function IocTable({ iocs }: IocTableProps) {
     toast.success("Exported IOCs to CSV")
   }
 
+  const handleExportJson = () => {
+    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(iocs, null, 2))
+    const link = document.createElement("a")
+    link.href = dataStr
+    link.download = "extracted_iocs.json"
+    link.click()
+    toast.success("Exported IOCs to JSON")
+  }
+
   const renderIocSection = (title: string, items: string[], type: string) => {
     const filtered = items.filter((item) =>
       item.toLowerCase().includes(search.toLowerCase())
@@ -54,12 +63,12 @@ export function IocTable({ iocs }: IocTableProps) {
 
     return (
       <div className="space-y-2">
-        <div className="flex items-center justify-between border-b border-border/40 pb-1">
-          <h4 className="text-xs uppercase font-bold tracking-wider text-muted-foreground">
+        <div className="flex items-center justify-between border-b border-border pb-1">
+          <h4 className="font-serif text-xs font-bold uppercase tracking-wider text-primary">
             {title} ({items.length})
           </h4>
         </div>
-        <div className="rounded-lg border border-border/40 bg-secondary/20 divide-y divide-border/20 font-mono text-xs">
+        <div className="rounded-lg border border-border bg-card divide-y divide-border font-mono text-xs">
           {filtered.map((item, idx) => {
             const display = isDefanged && (type === "url" || type === "ip" || type === "domain")
               ? defang(item)
@@ -68,7 +77,7 @@ export function IocTable({ iocs }: IocTableProps) {
             return (
               <div
                 key={idx}
-                className="flex items-center justify-between p-2 hover:bg-muted/30 transition-colors"
+                className="flex items-center justify-between p-2.5 hover:bg-secondary/40 transition-colors"
               >
                 <span className="text-foreground break-all select-all mr-2">{display}</span>
                 <CopyButton value={display} label={title} />
@@ -81,13 +90,13 @@ export function IocTable({ iocs }: IocTableProps) {
   }
 
   return (
-    <Card className="bg-card/40 border-border/60">
-      <CardHeader>
+    <Card>
+      <CardHeader className="border-b border-border pb-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <CardTitle className="text-base font-semibold flex items-center gap-2">
-            <Shield className="h-4 w-4 text-cyan-400" />
+          <CardTitle className="text-base font-serif font-bold text-primary flex items-center gap-2">
+            <Shield className="h-4 w-4 text-accent" />
             <span>Indicators of Compromise (IOCs)</span>
-            <span className="text-xs text-muted-foreground font-normal">
+            <span className="text-xs text-muted-foreground font-sans font-normal">
               ({totalIocs} discovered)
             </span>
           </CardTitle>
@@ -101,23 +110,35 @@ export function IocTable({ iocs }: IocTableProps) {
               className="h-8 text-xs gap-1.5"
             >
               {isDefanged ? (
-                <ToggleRight className="h-4 w-4 text-cyan-400" />
+                <ToggleRight className="h-4 w-4 text-accent" />
               ) : (
                 <ToggleLeft className="h-4 w-4 text-muted-foreground" />
               )}
               <span>{isDefanged ? "Defanged (hxxp, [.])" : "Raw URLs"}</span>
             </Button>
 
-            {/* Export */}
+            {/* Export CSV */}
             <Button
               variant="outline"
               size="sm"
               onClick={handleExportCsv}
               disabled={totalIocs === 0}
-              className="h-8 text-xs gap-1.5"
+              className="h-8 text-xs gap-1"
             >
-              <Download className="h-3.5 w-3.5" />
-              <span>Export CSV</span>
+              <Download className="h-3 w-3" />
+              <span>CSV</span>
+            </Button>
+
+            {/* Export JSON */}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExportJson}
+              disabled={totalIocs === 0}
+              className="h-8 text-xs gap-1"
+            >
+              <Download className="h-3 w-3" />
+              <span>JSON</span>
             </Button>
           </div>
         </div>
@@ -134,10 +155,10 @@ export function IocTable({ iocs }: IocTableProps) {
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-6">
+      <CardContent className="pt-4 space-y-6">
         {totalIocs === 0 ? (
           <div className="py-10 text-center text-xs text-muted-foreground">
-            No actionable IOCs (IPs, domains, URLs, keys) identified in this file.
+            No actionable IOCs (IPs, domains, URLs, keys) identified in this sample.
           </div>
         ) : (
           <>

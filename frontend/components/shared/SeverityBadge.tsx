@@ -25,26 +25,26 @@ export function SeverityBadge({
   const getIcon = () => {
     switch (severity) {
       case "critical":
-        return <Skull className="mr-1 h-3 w-3" />
+        return <Skull className="mr-1 h-3.5 w-3.5 shrink-0" />
       case "high":
-        return <AlertTriangle className="mr-1 h-3 w-3" />
+        return <AlertTriangle className="mr-1 h-3.5 w-3.5 shrink-0" />
       case "medium":
-        return <AlertCircle className="mr-1 h-3 w-3" />
+        return <AlertCircle className="mr-1 h-3.5 w-3.5 shrink-0" />
       case "low":
-        return <Info className="mr-1 h-3 w-3" />
+        return <Info className="mr-1 h-3.5 w-3.5 shrink-0" />
       case "clean":
       default:
-        return <ShieldCheck className="mr-1 h-3 w-3" />
+        return <ShieldCheck className="mr-1 h-3.5 w-3.5 shrink-0" />
     }
   }
 
   return (
     <Badge
       variant="outline"
-      className={`capitalize font-semibold border ${colors.bg} ${colors.text} ${colors.border} ${className}`}
+      className={`capitalize font-semibold border ${colors.bg} ${colors.text} ${colors.border} shadow-xs ${className}`}
     >
       {showIcon && getIcon()}
-      {severity}
+      <span>{severity}</span>
     </Badge>
   )
 }

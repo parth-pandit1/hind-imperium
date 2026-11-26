@@ -1,63 +1,64 @@
 "use client"
 
+import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Search, Github, History, Info, ShieldCheck } from "lucide-react"
 import { Logo } from "./Logo"
-import { ThemeToggle } from "./ThemeToggle"
 import { Button } from "@/components/ui/button"
+import { Search, Menu, X, ArrowUpRight } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 export function Navbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
   const pathname = usePathname()
+  const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
 
   const navLinks = [
-    { href: "/", label: "Scan", icon: ShieldCheck },
-    { href: "/history", label: "History", icon: History },
-    { href: "/about", label: "About", icon: Info },
+    { href: "/analyze", label: "Analyze" },
+    { href: "/history", label: "History" },
+    { href: "/how-it-works", label: "How It Works" },
+    { href: "/about", label: "About" },
   ]
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-border/60 bg-background/80 backdrop-blur-md">
-      <div className="container flex h-16 items-center justify-between px-4 sm:px-8">
-        <div className="flex items-center space-x-6 md:space-x-8">
+    <header className="sticky top-0 z-40 w-full border-b border-border bg-background/95 backdrop-blur-md">
+      <div className="container flex h-16 items-center justify-between">
+        <div className="flex items-center space-x-8">
           <Logo />
           <nav className="hidden items-center space-x-1 md:flex">
             {navLinks.map((link) => {
-              const Icon = link.icon
               const isActive = pathname === link.href
               return (
                 <Link
                   key={link.href}
                   href={link.href}
                   className={cn(
-                    "flex items-center space-x-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                    "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
                     isActive
-                      ? "bg-secondary text-foreground"
-                      : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                      ? "bg-secondary text-primary font-semibold"
+                      : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
                   )}
                 >
-                  <Icon className="h-4 w-4" />
-                  <span>{link.label}</span>
+                  {link.label}
                 </Link>
               )
             })}
           </nav>
         </div>
 
-        <div className="flex items-center space-x-2 sm:space-x-3">
+        <div className="flex items-center space-x-3">
+          {/* Quick Hash Search Trigger (Cmd+K) */}
           <Button
             variant="outline"
             size="sm"
             onClick={onOpenSearch}
-            className="hidden h-9 w-44 items-center justify-between rounded-lg border-border/80 bg-background/50 px-3 text-xs text-muted-foreground hover:border-cyan-500/50 hover:text-foreground lg:flex"
+            className="hidden h-9 w-48 items-center justify-between border-border bg-card px-3 text-xs text-muted-foreground hover:border-accent/40 hover:text-foreground md:flex"
             aria-label="Open command search"
           >
             <span className="flex items-center space-x-1.5">
               <Search className="h-3.5 w-3.5" />
               <span>Search hash...</span>
             </span>
-            <kbd className="pointer-events-none rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-mono font-medium text-muted-foreground">
+            <kbd className="pointer-events-none rounded border border-border bg-secondary px-1.5 py-0.5 text-[10px] font-mono font-medium text-muted-foreground">
               Ctrl K
             </kbd>
           </Button>
@@ -66,25 +67,67 @@ export function Navbar({ onOpenSearch }: { onOpenSearch?: () => void }) {
             variant="ghost"
             size="icon"
             onClick={onOpenSearch}
-            className="h-9 w-9 text-muted-foreground hover:text-foreground lg:hidden"
+            className="h-9 w-9 text-muted-foreground hover:text-foreground md:hidden"
             aria-label="Search"
           >
             <Search className="h-4 w-4" />
           </Button>
 
-          <ThemeToggle />
-
-          <a
-            href="https://github.com"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/10 hover:text-foreground"
-            aria-label="GitHub Repository"
+          {/* Prominent Saffron CTA Button */}
+          <Button
+            asChild
+            variant="saffron"
+            size="sm"
+            className="hidden sm:inline-flex gap-1"
           >
-            <Github className="h-4 w-4" />
-          </a>
+            <Link href="/analyze">
+              <span>Analyze a file</span>
+              <ArrowUpRight className="h-3.5 w-3.5 opacity-80" />
+            </Link>
+          </Button>
+
+          {/* Mobile menu button */}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card p-1 text-muted-foreground hover:text-foreground md:hidden"
+            aria-label="Toggle menu"
+            aria-expanded={mobileMenuOpen}
+          >
+            {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+          </button>
         </div>
       </div>
+
+      {/* Mobile Menu Dropdown */}
+      {mobileMenuOpen && (
+        <div className="border-b border-border bg-card p-4 md:hidden animate-in slide-in-from-top-2">
+          <nav className="flex flex-col space-y-2">
+            {navLinks.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                onClick={() => setMobileMenuOpen(false)}
+                className={cn(
+                  "rounded-md px-3 py-2 text-sm font-medium",
+                  pathname === link.href
+                    ? "bg-secondary text-primary font-bold"
+                    : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
+                )}
+              >
+                {link.label}
+              </Link>
+            ))}
+            <div className="pt-2">
+              <Button asChild variant="saffron" size="default" className="w-full">
+                <Link href="/analyze" onClick={() => setMobileMenuOpen(false)}>
+                  Analyze a file
+                </Link>
+              </Button>
+            </div>
+          </nav>
+        </div>
+      )}
     </header>
   )
 }
