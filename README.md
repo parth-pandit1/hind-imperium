@@ -70,6 +70,8 @@ flowchart TD
 
 ## Quick Start
 
+### Backend
+
 ```bash
 # 1. Clone and configure
 cp .env.example .env
@@ -86,17 +88,41 @@ curl http://localhost:8000/health
 make logs
 ```
 
+### Frontend
+
+The frontend connects directly to the backend API (`NEXT_PUBLIC_API_URL`).
+
+```bash
+cd frontend
+
+# Configure environment (copy example)
+cp .env.example .env.local
+
+# Install dependencies and start development server
+npm install
+npm run dev
+```
+
+#### Frontend Environment Variables
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `NEXT_PUBLIC_API_URL` | Base URL of the backend FastAPI service | `http://localhost:8000` |
+| `NEXT_PUBLIC_GITHUB_URL` | Optional link to GitHub repository (hidden if unset) | *(empty)* |
+| `NEXT_PUBLIC_LINKEDIN_URL` | Optional link to author LinkedIn (hidden if unset) | *(empty)* |
+
 ## Development
 
 ```bash
-# Run tests
+# Backend tests and linting
 make test
-
-# Lint
 make lint
 
-# Stop everything
-make down
+# Frontend tests and linting
+cd frontend
+npm run test
+npm run lint
+npm run build
 ```
 
 ## Project Structure
@@ -105,7 +131,7 @@ make down
 hind-imperium/
 ├── backend/
 │   ├── app/
-│   │   ├── api/            # FastAPI routers
+│   │   ├── api/            # FastAPI routers (scans, health, stats)
 │   │   ├── core/           # Config, logging, security
 │   │   ├── models/         # SQLAlchemy models
 │   │   ├── schemas/        # Pydantic schemas
@@ -116,7 +142,11 @@ hind-imperium/
 │   ├── yara_rules/
 │   ├── Dockerfile
 │   └── pyproject.toml
-├── frontend/               # Next.js (Phase 2+)
+├── frontend/               # Next.js 14 App Router, TypeScript, Tailwind
+│   ├── app/                # Multi-page routes (/, /analyze, /scan/[id], /history, etc.)
+│   ├── components/         # Modular UI, home, report, layout components
+│   ├── lib/                # Typed API client, types, utilities
+│   └── tests/              # Vitest test suite
 ├── docker-compose.yml
 ├── Makefile
 └── .env.example

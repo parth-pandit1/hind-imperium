@@ -5,10 +5,11 @@ import { useQuery } from "@tanstack/react-query"
 import { api } from "@/lib/api"
 import { SeverityBadge } from "@/components/shared/SeverityBadge"
 import { formatBytes, timeAgo, truncate } from "@/lib/utils"
-import { FileCode, ArrowRight, ShieldCheck } from "lucide-react"
+import { FileCode, ArrowRight, ShieldCheck, AlertCircle, RefreshCw } from "lucide-react"
+import { Button } from "@/components/ui/button"
 
 export function RecentScansSection() {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["recent-scans-home"],
     queryFn: () => api.listScans({ limit: 5 }),
   })
@@ -38,14 +39,47 @@ export function RecentScansSection() {
 
         <div className="rounded-xl border border-border bg-card shadow-soft overflow-hidden">
           {isLoading ? (
-            <div className="p-8 text-center text-xs text-muted-foreground">
-              Loading recent telemetry...
+            <div className="p-6 space-y-3">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="flex items-center justify-between p-3 animate-pulse">
+                  <div className="flex items-center space-x-3.5 flex-1">
+                    <div className="h-9 w-9 rounded-lg bg-border/60" />
+                    <div className="space-y-1.5 flex-1">
+                      <div className="h-3.5 w-40 bg-border/60 rounded" />
+                      <div className="h-3 w-64 bg-border/50 rounded" />
+                    </div>
+                  </div>
+                  <div className="h-6 w-16 bg-border/60 rounded" />
+                </div>
+              ))}
+            </div>
+          ) : isError ? (
+            <div className="p-12 text-center space-y-3">
+              <AlertCircle className="h-8 w-8 mx-auto text-amber-600" />
+              <p className="text-sm font-semibold text-foreground">Can&apos;t reach the analysis server</p>
+              <p className="text-xs text-muted-foreground">
+                {error instanceof Error ? error.message : "Unable to retrieve recent scan records"}
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => refetch()}
+                className="gap-2 text-xs border-border"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Retry</span>
+              </Button>
             </div>
           ) : scans.length === 0 ? (
             <div className="p-12 text-center text-muted-foreground space-y-2">
               <ShieldCheck className="h-8 w-8 mx-auto text-muted-foreground/40" />
-              <p className="text-sm font-semibold text-foreground">No recent scans recorded</p>
+              <p className="text-sm font-semibold text-foreground">No scans yet. Analyze your first file.</p>
               <p className="text-xs">Submit a sample on the analyze page to generate your first assessment.</p>
+              <div className="pt-2">
+                <Button asChild variant="saffron" size="sm">
+                  <Link href="/analyze">Analyze a file</Link>
+                </Button>
+              </div>
             </div>
           ) : (
             <div className="divide-y divide-border">

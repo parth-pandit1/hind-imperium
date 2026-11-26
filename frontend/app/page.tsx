@@ -3,7 +3,6 @@ import { TrustStrip } from "@/components/home/TrustStrip"
 import { QuickAnalyze } from "@/components/home/QuickAnalyze"
 import { HowItWorksSteps } from "@/components/home/HowItWorksSteps"
 import { FeaturesGrid } from "@/components/home/FeaturesGrid"
-import { SampleReportPreview } from "@/components/home/SampleReportPreview"
 import { RecentScansSection } from "@/components/home/RecentScansSection"
 import { FaqAccordion } from "@/components/home/FaqAccordion"
 import { CtaBand } from "@/components/home/CtaBand"
@@ -21,13 +20,11 @@ export default function HomePage() {
       <HowItWorksSteps />
       {/* 5. Features grid */}
       <FeaturesGrid />
-      {/* 6. Sample report preview */}
-      <SampleReportPreview />
-      {/* 7. Recent scans */}
+      {/* 6. Recent scans */}
       <RecentScansSection />
-      {/* 8. FAQ accordion */}
+      {/* 7. FAQ accordion */}
       <FaqAccordion />
-      {/* 9. Final CTA band */}
+      {/* 8. Final CTA band */}
       <CtaBand />
     </div>
   )

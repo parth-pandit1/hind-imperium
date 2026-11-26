@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
-import { ArrowRight, Shield, Hash, CheckCircle2, AlertTriangle, FileCode } from "lucide-react"
+import { ArrowRight, Shield, Hash, CheckCircle2, Cpu, Eye, FileCode, Binary, Lock } from "lucide-react"
 
 export function Hero() {
   return (
@@ -57,73 +57,72 @@ export function Hero() {
           </div>
         </div>
 
-        {/* Right Column: Clean Illustrated Mock of a Report Card */}
+        {/* Right Column: Architectural Overview Card */}
         <div className="lg:col-span-5">
           <div className="relative mx-auto max-w-md rounded-2xl border border-border bg-card p-6 shadow-soft-md space-y-5">
-            {/* Mock Header */}
-            <div className="flex items-start justify-between border-b border-border pb-4">
+            <div className="flex items-center justify-between border-b border-border pb-4">
               <div className="flex items-center space-x-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-red-50 text-red-700 border border-red-200">
-                  <FileCode className="h-5 w-5" />
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-secondary text-primary border border-border">
+                  <Cpu className="h-5 w-5" />
                 </div>
                 <div>
-                  <h3 className="font-serif font-bold text-sm text-primary truncate max-w-[190px]">
-                    invoice_payment.exe
+                  <h3 className="font-serif font-bold text-sm text-primary">
+                    Static Analysis Pipeline
                   </h3>
-                  <p className="font-mono text-[11px] text-muted-foreground">
-                    ed01ebfb...080e41aa
+                  <p className="text-[11px] text-muted-foreground">
+                    Deterministic 4-Stage Inspection
                   </p>
                 </div>
               </div>
 
-              <span className="rounded-md border border-red-200 bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-800">
-                Critical 94/100
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 animate-pulse" />
+                Zero-Execution
               </span>
             </div>
 
-            {/* Mock Gauge / Summary */}
-            <div className="grid grid-cols-2 gap-3 py-1 text-center">
-              <div className="rounded-lg bg-background-cream p-3 border border-border">
-                <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
-                  Entropy
-                </span>
-                <p className="font-mono text-lg font-bold text-red-700 mt-0.5">7.89 / 8.0</p>
-                <span className="text-[10px] text-red-800 font-medium">Packed Payload</span>
+            {/* Pipeline Stage Indicators */}
+            <div className="space-y-2.5 text-xs">
+              <div className="flex items-center justify-between rounded-lg bg-background-cream p-3 border border-border">
+                <div className="flex items-center gap-2.5">
+                  <Binary className="h-4 w-4 text-accent" />
+                  <span className="font-medium text-foreground">1. Cryptographic Digest & Format</span>
+                </div>
+                <span className="font-mono text-[10px] text-muted-foreground">SHA256 / Magic</span>
               </div>
-              <div className="rounded-lg bg-background-cream p-3 border border-border">
-                <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
-                  VirusTotal
-                </span>
-                <p className="font-mono text-lg font-bold text-red-700 mt-0.5">64 / 72</p>
-                <span className="text-[10px] text-muted-foreground">Engines Flagged</span>
+
+              <div className="flex items-center justify-between rounded-lg bg-background-cream p-3 border border-border">
+                <div className="flex items-center gap-2.5">
+                  <FileCode className="h-4 w-4 text-accent" />
+                  <span className="font-medium text-foreground">2. PE Headers & Shannon Entropy</span>
+                </div>
+                <span className="font-mono text-[10px] text-muted-foreground">Sections / Packing</span>
+              </div>
+
+              <div className="flex items-center justify-between rounded-lg bg-background-cream p-3 border border-border">
+                <div className="flex items-center gap-2.5">
+                  <Eye className="h-4 w-4 text-accent" />
+                  <span className="font-medium text-foreground">3. YARA Rules & IOC Extraction</span>
+                </div>
+                <span className="font-mono text-[10px] text-muted-foreground">Patterns / Indicators</span>
+              </div>
+
+              <div className="flex items-center justify-between rounded-lg bg-background-cream p-3 border border-border">
+                <div className="flex items-center gap-2.5">
+                  <Shield className="h-4 w-4 text-accent" />
+                  <span className="font-medium text-foreground">4. Threat Intel & AI Synthesis</span>
+                </div>
+                <span className="font-mono text-[10px] text-muted-foreground">VT / MB / Mistral-7B</span>
               </div>
             </div>
 
-            {/* Mock Findings */}
-            <div className="space-y-2 text-xs">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
-                Primary Indicators
+            {/* Bottom Guardrail Info */}
+            <div className="pt-3 border-t border-border flex items-center justify-between text-[11px] text-muted-foreground">
+              <span className="flex items-center gap-1.5">
+                <Lock className="h-3.5 w-3.5 text-accent" />
+                No cloud payload uploads
               </span>
-              <div className="flex items-center gap-2 rounded-md bg-secondary/60 p-2 text-foreground">
-                <AlertTriangle className="h-3.5 w-3.5 text-accent shrink-0" />
-                <span className="truncate">WannaCrypt shadow copy deletion routines</span>
-              </div>
-              <div className="flex items-center gap-2 rounded-md bg-secondary/60 p-2 text-foreground">
-                <Shield className="h-3.5 w-3.5 text-primary shrink-0" />
-                <span className="truncate">Imports CryptEncrypt & VirtualAllocEx</span>
-              </div>
-            </div>
-
-            {/* Link to sample report */}
-            <div className="pt-2 border-t border-border flex justify-between items-center text-xs">
-              <span className="text-muted-foreground">Illustrative static sample</span>
-              <Link
-                href="/scan/scan-crit-001"
-                className="font-semibold text-accent hover:underline flex items-center gap-1"
-              >
-                <span>View full report</span>
-                <ArrowRight className="h-3 w-3" />
-              </Link>
+              <span className="font-mono">24h TTL</span>
             </div>
           </div>
         </div>

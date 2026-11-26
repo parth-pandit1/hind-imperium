@@ -10,15 +10,16 @@ import { FileHeader } from "@/components/report/FileHeader"
 import { ScoreGauge } from "@/components/report/ScoreGauge"
 import { ScoreBreakdown } from "@/components/report/ScoreBreakdown"
 import { ReportTabs } from "@/components/report/ReportTabs"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { ShieldAlert, Bot } from "lucide-react"
+import { Card } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import { ShieldAlert, Bot, AlertCircle, RefreshCw } from "lucide-react"
 
 export default function ScanReportPage() {
   const params = useParams()
   const router = useRouter()
   const id = Array.isArray(params.id) ? params.id[0] : (params.id as string)
 
-  const { data: scan, isLoading, refetch } = useQuery({
+  const { data: scan, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["scan-report", id],
     queryFn: () => api.getScan(id),
     refetchInterval: (query) => {
@@ -33,9 +34,30 @@ export default function ScanReportPage() {
 
   if (isLoading) {
     return (
-      <div className="container py-24 text-center space-y-3">
+      <div className="container py-24 text-center space-y-4 max-w-md mx-auto">
         <div className="h-8 w-8 mx-auto rounded-full border-2 border-accent border-t-transparent animate-spin" />
         <p className="text-xs text-muted-foreground font-mono">Loading report telemetry...</p>
+      </div>
+    )
+  }
+
+  if (isError) {
+    return (
+      <div className="container py-20 text-center space-y-4 max-w-md mx-auto">
+        <AlertCircle className="h-12 w-12 text-amber-600 mx-auto" />
+        <h2 className="font-serif text-2xl font-bold text-primary">Can&apos;t reach the analysis server</h2>
+        <p className="text-xs text-muted-foreground">
+          {error instanceof Error ? error.message : "Unable to fetch report from the backend API."}
+        </p>
+        <div className="flex items-center justify-center gap-3 pt-2">
+          <Button variant="outline" size="sm" onClick={() => refetch()} className="gap-2 text-xs">
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Retry</span>
+          </Button>
+          <Button variant="saffron" size="sm" onClick={() => router.push("/analyze")} className="text-xs">
+            Analyze another file
+          </Button>
+        </div>
       </div>
     )
   }
@@ -46,12 +68,14 @@ export default function ScanReportPage() {
         <ShieldAlert className="h-12 w-12 text-red-600 mx-auto" />
         <h2 className="font-serif text-2xl font-bold text-primary">Scan Report Not Found</h2>
         <p className="text-xs text-muted-foreground">The requested scan ID could not be located in records.</p>
-        <button
+        <Button
           onClick={() => router.push("/analyze")}
-          className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-foreground shadow-soft"
+          variant="saffron"
+          size="sm"
+          className="text-xs font-semibold"
         >
           Submit a new sample
-        </button>
+        </Button>
       </div>
     )
   }

@@ -30,7 +30,7 @@ import {
   Pie,
   Cell,
 } from "recharts"
-import { History, Search, Filter, ArrowUpDown, ChevronLeft, ChevronRight, FileCode } from "lucide-react"
+import { History, Search, Filter, ArrowUpDown, ChevronLeft, ChevronRight, ShieldCheck, AlertCircle, RefreshCw } from "lucide-react"
 
 const ITEMS_PER_PAGE = 8
 
@@ -41,7 +41,7 @@ export function HistoryClient() {
   const [sortAsc, setSortAsc] = React.useState(false)
   const [currentPage, setCurrentPage] = React.useState(1)
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["all-scans", selectedSeverity],
     queryFn: () => api.listScans({ severity: selectedSeverity }),
   })
@@ -80,7 +80,7 @@ export function HistoryClient() {
     return filteredScans.slice(start, start + ITEMS_PER_PAGE)
   }, [filteredScans, currentPage])
 
-  // Chart data: Severity breakdown
+  // Chart data: Severity breakdown derived from actual scans
   const severityCounts = React.useMemo(() => {
     const counts: Record<string, number> = {
       critical: 0,
@@ -90,7 +90,9 @@ export function HistoryClient() {
       clean: 0,
     }
     scans.forEach((s) => {
-      counts[s.score.severity] = (counts[s.score.severity] || 0) + 1
+      if (s.score?.severity) {
+        counts[s.score.severity] = (counts[s.score.severity] || 0) + 1
+      }
     })
     return [
       { name: "Critical", value: counts.critical, color: "#B91C1C" },
@@ -101,15 +103,34 @@ export function HistoryClient() {
     ].filter((item) => item.value > 0)
   }, [scans])
 
-  const timelineData = [
-    { day: "Mon", scans: 14 },
-    { day: "Tue", scans: 22 },
-    { day: "Wed", scans: 18 },
-    { day: "Thu", scans: 29 },
-    { day: "Fri", scans: 36 },
-    { day: "Sat", scans: 19 },
-    { day: "Sun", scans: 25 },
-  ]
+  // Activity timeline derived dynamically from real scans
+  const timelineData = React.useMemo(() => {
+    const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    const dayCounts: Record<string, number> = {
+      Mon: 0,
+      Tue: 0,
+      Wed: 0,
+      Thu: 0,
+      Fri: 0,
+      Sat: 0,
+      Sun: 0,
+    }
+    scans.forEach((s) => {
+      try {
+        const d = new Date(s.created_at)
+        const dayName = days[d.getDay()]
+        if (dayName && dayCounts[dayName] !== undefined) {
+          dayCounts[dayName] = (dayCounts[dayName] || 0) + 1
+        }
+      } catch {
+        // ignore date parse issues
+      }
+    })
+    return ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => ({
+      day,
+      scans: dayCounts[day] || 0,
+    }))
+  }, [scans])
 
   const toggleSort = (field: "date" | "score" | "size") => {
     if (sortField === field) {
@@ -145,67 +166,96 @@ export function HistoryClient() {
       </div>
 
       {/* Analytics Charts */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-        <Card className="md:col-span-8 p-5">
-          <CardHeader className="p-0 pb-3">
-            <CardTitle className="text-xs uppercase font-serif font-bold text-primary tracking-wider">
-              Scans Over Time (Weekly Activity)
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="h-44 p-0 pt-2">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={timelineData}>
-                <XAxis dataKey="day" stroke="#6B675F" fontSize={11} tickLine={false} axisLine={{ stroke: "#E8E4DA" }} />
-                <YAxis stroke="#6B675F" fontSize={11} tickLine={false} axisLine={{ stroke: "#E8E4DA" }} />
-                <Tooltip
-                  content={({ active, payload }) => {
-                    if (active && payload && payload.length) {
-                      return (
-                        <div className="rounded-md border border-border bg-card p-2 text-xs shadow-soft font-mono">
-                          <p className="font-bold text-primary">{payload[0].payload.day}</p>
-                          <p className="text-accent">{payload[0].value} files analyzed</p>
-                        </div>
-                      )
-                    }
-                    return null
-                  }}
-                />
-                <Bar dataKey="scans" fill="#14213D" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </CardContent>
+      {isError ? (
+        <Card className="p-8 text-center space-y-3">
+          <AlertCircle className="h-8 w-8 mx-auto text-amber-600" />
+          <p className="text-sm font-semibold text-foreground">Can&apos;t reach the analysis server</p>
+          <p className="text-xs text-muted-foreground">
+            {error instanceof Error ? error.message : "Unable to load telemetry charts"}
+          </p>
+          <Button variant="outline" size="sm" onClick={() => refetch()} className="gap-2 text-xs">
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Retry</span>
+          </Button>
         </Card>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
+          <Card className="md:col-span-8 p-5">
+            <CardHeader className="p-0 pb-3">
+              <CardTitle className="text-xs uppercase font-serif font-bold text-primary tracking-wider">
+                Scans Over Time (Weekly Activity)
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="h-44 p-0 pt-2 flex items-center justify-center">
+              {isLoading ? (
+                <div className="w-full h-full flex items-center justify-center text-xs text-muted-foreground font-mono animate-pulse">
+                  Loading activity timeline...
+                </div>
+              ) : scans.length === 0 ? (
+                <div className="text-center text-xs text-muted-foreground space-y-1">
+                  <ShieldCheck className="h-6 w-6 mx-auto text-muted-foreground/40" />
+                  <p>No activity recorded yet.</p>
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={timelineData}>
+                    <XAxis dataKey="day" stroke="#6B675F" fontSize={11} tickLine={false} axisLine={{ stroke: "#E8E4DA" }} />
+                    <YAxis stroke="#6B675F" fontSize={11} tickLine={false} axisLine={{ stroke: "#E8E4DA" }} allowDecimals={false} />
+                    <Tooltip
+                      content={({ active, payload }) => {
+                        if (active && payload && payload.length) {
+                          return (
+                            <div className="rounded-md border border-border bg-card p-2 text-xs shadow-soft font-mono">
+                              <p className="font-bold text-primary">{payload[0].payload.day}</p>
+                              <p className="text-accent">{payload[0].value} files analyzed</p>
+                            </div>
+                          )
+                        }
+                        return null
+                      }}
+                    />
+                    <Bar dataKey="scans" fill="#14213D" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
+            </CardContent>
+          </Card>
 
-        <Card className="md:col-span-4 p-5">
-          <CardHeader className="p-0 pb-3">
-            <CardTitle className="text-xs uppercase font-serif font-bold text-primary tracking-wider">
-              Severity Distribution
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="h-44 p-0 pt-2 flex items-center justify-center">
-            {severityCounts.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={severityCounts}
-                    innerRadius={42}
-                    outerRadius={62}
-                    paddingAngle={3}
-                    dataKey="value"
-                  >
-                    {severityCounts.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
-            ) : (
-              <span className="text-xs text-muted-foreground">No data available</span>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+          <Card className="md:col-span-4 p-5">
+            <CardHeader className="p-0 pb-3">
+              <CardTitle className="text-xs uppercase font-serif font-bold text-primary tracking-wider">
+                Severity Distribution
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="h-44 p-0 pt-2 flex items-center justify-center">
+              {isLoading ? (
+                <div className="w-full h-full flex items-center justify-center text-xs text-muted-foreground font-mono animate-pulse">
+                  Loading distribution...
+                </div>
+              ) : scans.length === 0 ? (
+                <span className="text-xs text-muted-foreground">No data available</span>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={severityCounts}
+                      innerRadius={42}
+                      outerRadius={62}
+                      paddingAngle={3}
+                      dataKey="value"
+                    >
+                      {severityCounts.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                  </PieChart>
+                </ResponsiveContainer>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       {/* Filter and Search Bar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
@@ -283,9 +333,44 @@ export function HistoryClient() {
             </TableHeader>
             <TableBody>
               {isLoading ? (
+                Array.from({ length: 4 }).map((_, idx) => (
+                  <TableRow key={idx} className="animate-pulse">
+                    <TableCell colSpan={5} className="py-4">
+                      <div className="flex items-center justify-between">
+                        <div className="space-y-1">
+                          <div className="h-4 w-44 bg-border/60 rounded" />
+                          <div className="h-3 w-64 bg-border/40 rounded" />
+                        </div>
+                        <div className="h-4 w-16 bg-border/60 rounded" />
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))
+              ) : isError ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="py-12 text-center text-xs text-muted-foreground">
-                    Querying records...
+                  <TableCell colSpan={5} className="py-12 text-center space-y-2">
+                    <AlertCircle className="h-7 w-7 mx-auto text-amber-600" />
+                    <p className="text-sm font-semibold text-foreground">Can&apos;t reach the analysis server</p>
+                    <p className="text-xs text-muted-foreground">
+                      {error instanceof Error ? error.message : "Unable to retrieve records"}
+                    </p>
+                    <Button variant="outline" size="sm" onClick={() => refetch()} className="gap-2 text-xs mt-1">
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      <span>Retry</span>
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ) : scans.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="py-12 text-center text-muted-foreground space-y-2">
+                    <ShieldCheck className="h-8 w-8 mx-auto text-muted-foreground/40" />
+                    <p className="text-sm font-semibold text-foreground">No scans yet. Analyze your first file.</p>
+                    <p className="text-xs">Submit a sample or hash to generate telemetry.</p>
+                    <div className="pt-2">
+                      <Button asChild variant="saffron" size="sm">
+                        <Link href="/analyze">Analyze a file</Link>
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ) : paginatedScans.length === 0 ? (
@@ -316,11 +401,11 @@ export function HistoryClient() {
                     </TableCell>
                     <TableCell>
                       <span className="font-mono text-xs font-bold text-primary">
-                        {scan.score.value}/100
+                        {scan.score?.value ?? 0}/100
                       </span>
                     </TableCell>
                     <TableCell>
-                      <SeverityBadge severity={scan.score.severity} />
+                      <SeverityBadge severity={scan.score?.severity ?? "clean"} />
                     </TableCell>
                     <TableCell className="font-mono text-xs text-muted-foreground">
                       {formatBytes(scan.size)}

@@ -6,15 +6,34 @@ import { AnimatedCounter } from "@/components/shared/AnimatedCounter"
 import { FileCheck, ShieldAlert, Timer } from "lucide-react"
 
 export function TrustStrip() {
-  const { data: stats } = useQuery({
+  const { data: stats, isLoading, isError } = useQuery({
     queryKey: ["global-stats"],
     queryFn: () => api.getStats(),
-    initialData: {
-      total_scans: 48924,
-      threats_detected: 18342,
-      avg_seconds: 4.2,
-    },
   })
+
+  // If stats endpoint fails or is unavailable, hide the strip entirely
+  if (isError || (!isLoading && !stats)) {
+    return null
+  }
+
+  // Loading skeleton state
+  if (isLoading || !stats) {
+    return (
+      <section className="border-b border-border bg-background-cream py-8">
+        <div className="container grid grid-cols-1 md:grid-cols-3 gap-6">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="flex items-center space-x-4 p-2 animate-pulse">
+              <div className="h-12 w-12 rounded-xl bg-border/60" />
+              <div className="space-y-2 flex-1">
+                <div className="h-3 w-24 bg-border/60 rounded" />
+                <div className="h-6 w-16 bg-border/60 rounded" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    )
+  }
 
   return (
     <section className="border-b border-border bg-background-cream py-8">

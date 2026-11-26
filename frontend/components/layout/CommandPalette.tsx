@@ -9,7 +9,6 @@ import {
   Info,
   Search,
   ShieldCheck,
-  AlertTriangle,
   HelpCircle,
   Lock,
 } from "lucide-react"
@@ -176,39 +175,6 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
               >
                 <Lock className="h-4 w-4 text-primary" />
                 <span>Privacy & Retention</span>
-              </Command.Item>
-            </Command.Group>
-
-            <Command.Group heading="Sample Reports">
-              <Command.Item
-                onSelect={() => {
-                  router.push("/scan/scan-crit-001")
-                  onOpenChange(false)
-                }}
-                className="flex cursor-pointer items-center space-x-2 rounded-lg px-3 py-2 hover:bg-secondary"
-              >
-                <AlertTriangle className="h-4 w-4 text-red-600" />
-                <span>WannaCrypt Ransomware Sample (Critical 94/100)</span>
-              </Command.Item>
-              <Command.Item
-                onSelect={() => {
-                  router.push("/scan/scan-med-002")
-                  onOpenChange(false)
-                }}
-                className="flex cursor-pointer items-center space-x-2 rounded-lg px-3 py-2 hover:bg-secondary"
-              >
-                <FileCode className="h-4 w-4 text-amber-600" />
-                <span>UPX Compressed Utility (Medium 52/100)</span>
-              </Command.Item>
-              <Command.Item
-                onSelect={() => {
-                  router.push("/scan/scan-clean-003")
-                  onOpenChange(false)
-                }}
-                className="flex cursor-pointer items-center space-x-2 rounded-lg px-3 py-2 hover:bg-secondary"
-              >
-                <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                <span>System Architecture Document (Clean 0/100)</span>
               </Command.Item>
             </Command.Group>
           </Command.List>

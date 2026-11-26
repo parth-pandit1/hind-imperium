@@ -32,8 +32,8 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/scan/scan-crit-001" className="hover:text-accent transition-colors">
-                  Sample Report
+                <Link href="/how-it-works" className="hover:text-accent transition-colors">
+                  Methodology
                 </Link>
               </li>
             </ul>

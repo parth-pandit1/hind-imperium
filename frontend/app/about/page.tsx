@@ -1,7 +1,6 @@
 import type { Metadata } from "next"
 import { Breadcrumbs } from "@/components/shared/Breadcrumbs"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
+import { Card } from "@/components/ui/card"
 import {
   ShieldCheck,
   User,
@@ -21,6 +20,9 @@ export const metadata: Metadata = {
 }
 
 export default function AboutPage() {
+  const githubUrl = process.env.NEXT_PUBLIC_GITHUB_URL
+  const linkedinUrl = process.env.NEXT_PUBLIC_LINKEDIN_URL
+
   const techStack = [
     { category: "Frontend", items: ["Next.js 14 (App Router)", "TypeScript (Strict)", "Tailwind CSS", "shadcn/ui", "Recharts", "Framer Motion"] },
     { category: "Backend Engine", items: ["Python 3.11", "FastAPI", "Celery", "Redis", "SQLAlchemy 2", "Alembic", "PostgreSQL 16"] },
@@ -165,29 +167,35 @@ export default function AboutPage() {
             Special thanks to the teams and open communities at <strong>VirusTotal (Google)</strong> and <strong>abuse.ch MalwareBazaar</strong> for maintaining public security interfaces that enable non-intrusive hash verification for researchers worldwide.
           </p>
 
-          <div className="pt-2 border-t border-border flex flex-wrap items-center gap-4 text-xs">
-            <a
-              href="https://github.com"
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 font-medium text-foreground hover:bg-secondary transition-colors"
-            >
-              <Github className="h-4 w-4" />
-              <span>GitHub Repository</span>
-              <ExternalLink className="h-3 w-3 text-muted-foreground" />
-            </a>
+          {(githubUrl || linkedinUrl) && (
+            <div className="pt-2 border-t border-border flex flex-wrap items-center gap-4 text-xs">
+              {githubUrl && (
+                <a
+                  href={githubUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 font-medium text-foreground hover:bg-secondary transition-colors"
+                >
+                  <Github className="h-4 w-4" />
+                  <span>GitHub Repository</span>
+                  <ExternalLink className="h-3 w-3 text-muted-foreground" />
+                </a>
+              )}
 
-            <a
-              href="https://linkedin.com"
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 font-medium text-foreground hover:bg-secondary transition-colors"
-            >
-              <Linkedin className="h-4 w-4 text-blue-600" />
-              <span>Developer LinkedIn</span>
-              <ExternalLink className="h-3 w-3 text-muted-foreground" />
-            </a>
-          </div>
+              {linkedinUrl && (
+                <a
+                  href={linkedinUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 font-medium text-foreground hover:bg-secondary transition-colors"
+                >
+                  <Linkedin className="h-4 w-4 text-blue-600" />
+                  <span>Developer LinkedIn</span>
+                  <ExternalLink className="h-3 w-3 text-muted-foreground" />
+                </a>
+              )}
+            </div>
+          )}
         </Card>
       </section>
     </div>

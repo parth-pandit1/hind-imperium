@@ -3,7 +3,7 @@
 import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Breadcrumbs } from "@/components/shared/Breadcrumbs"
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
+import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -19,18 +19,10 @@ import {
   Loader2,
   Lock,
   CheckCircle2,
-  AlertCircle,
-  HelpCircle,
 } from "lucide-react"
 import { toast } from "sonner"
 
 const MAX_SIZE_BYTES = 32 * 1024 * 1024 // 32MB
-
-const SAMPLE_HASHES = [
-  { label: "WannaCrypt (SHA256)", hash: "ed01ebfbc9eb5bbea545af4d01bf5f1071661840480439c6e5babe8e080e41aa" },
-  { label: "UPX Packed (SHA256)", hash: "b2d29505c87a552553b6999a093a02a904d96a788bbd6d31bb53d8e9078ab9e2" },
-  { label: "Clean Doc (MD5)", hash: "5d41402abc4b2a76b9719d911017c592" },
-]
 
 export function AnalyzeWorkspace() {
   const router = useRouter()
@@ -282,25 +274,6 @@ export function AnalyzeWorkspace() {
                     )}
                   </Button>
                 </form>
-
-                {/* Example hash chips */}
-                <div className="pt-2 border-t border-border space-y-2">
-                  <span className="text-[11px] font-medium text-muted-foreground">
-                    Try sample hash queries:
-                  </span>
-                  <div className="flex flex-wrap gap-2">
-                    {SAMPLE_HASHES.map((sample) => (
-                      <button
-                        key={sample.label}
-                        type="button"
-                        onClick={() => setHashInput(sample.hash)}
-                        className="rounded-md border border-border bg-secondary px-2.5 py-1 text-[11px] font-mono text-foreground hover:border-accent hover:text-accent transition-colors text-left"
-                      >
-                        {sample.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
               </Card>
             </TabsContent>
           </Tabs>
