@@ -1,6 +1,7 @@
 """Celery application configuration."""
 
 from celery import Celery
+from celery.schedules import crontab
 
 from app.core.config import settings
 
@@ -19,6 +20,14 @@ celery.conf.update(
     task_track_started=True,
     task_acks_late=True,
     worker_prefetch_multiplier=1,
+    broker_connection_retry_on_startup=True,
+    # Periodic tasks (Celery Beat)
+    beat_schedule={
+        "cleanup-old-uploads-every-hour": {
+            "task": "scan.cleanup_old_uploads",
+            "schedule": 3600.0,  # every hour
+        },
+    },
 )
 
 celery.autodiscover_tasks(["app.workers"])

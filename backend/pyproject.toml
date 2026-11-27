@@ -13,25 +13,28 @@ dependencies = [
     "pydantic>=2,<3",
     "pydantic-settings>=2,<3",
     "sqlalchemy>=2,<3",
-    "psycopg2-binary>=2.9,<3",
+    "psycopg2-binary>=2.9,<3; sys_platform != 'win32'",
     "alembic>=1.13,<2",
-    "celery[redis]>=5.3,<6",
+    "celery[redis]>=5.4,<6",
+    "kombu>=5.4,<6",
     "redis>=6.1.0,<7",
     "httpx>=0.25,<1",
-    "structlog>=23,<25",
+    "structlog>=23,<27",
     "python-multipart>=0.0.6",
 ]
 
 [project.optional-dependencies]
 analysis = [
-    "yara-python>=4,<5",
+    "yara-python>=4,<5; sys_platform != 'win32' or python_version < '3.13'",
     "pefile>=2023,<2027",
     "python-magic>=0.4,<1",
+    "python-magic-bin>=0.4.14; sys_platform == 'win32'",
 ]
 dev = [
-    "pytest>=7,<9",
+    "pytest>=7,<10",
     "pytest-asyncio>=0.23,<1",
     "httpx>=0.25,<1",
+    "fakeredis>=2.20,<3",
     "ruff>=0.1,<1",
     "mypy>=1.7,<2",
     "pre-commit>=3,<4",

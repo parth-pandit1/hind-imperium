@@ -27,6 +27,8 @@ services:
 
   ollama:
     image: ollama/ollama:latest
+    profiles:
+      - "ai"
     ports:
       - "11434:11434"
     volumes:
@@ -40,6 +42,8 @@ services:
       - "8000:8000"
     env_file:
       - .env
+    environment:
+      - PYTHONPATH=/app
     volumes:
       - ./backend:/app
       - upload_data:/tmp/hind_uploads
@@ -57,6 +61,8 @@ services:
       dockerfile: Dockerfile
     env_file:
       - .env
+    environment:
+      - PYTHONPATH=/app
     volumes:
       - ./backend:/app
       - upload_data:/tmp/hind_uploads
@@ -66,6 +72,22 @@ services:
       redis:
         condition: service_healthy
     command: celery -A app.workers.celery_app:celery worker --loglevel=info
+
+  beat:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      - PYTHONPATH=/app
+    volumes:
+      - ./backend:/app
+      - upload_data:/tmp/hind_uploads
+    depends_on:
+      redis:
+        condition: service_healthy
+    command: celery -A app.workers.celery_app:celery beat --loglevel=info
 
 volumes:
   pgdata:

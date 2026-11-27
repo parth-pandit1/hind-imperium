@@ -1,6 +1,20 @@
 """Application settings loaded from environment variables."""
 
+import os
+from pathlib import Path
 from pydantic_settings import BaseSettings
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+
+def default_upload_dir() -> str:
+    """Return default upload directory based on OS."""
+    if os.name == "nt":
+        path = PROJECT_ROOT / "uploads"
+    else:
+        path = Path("/tmp/hind_uploads")
+    path.mkdir(parents=True, exist_ok=True)
+    return str(path)
 
 
 class Settings(BaseSettings):
@@ -20,14 +34,14 @@ class Settings(BaseSettings):
 
     # File upload
     MAX_UPLOAD_SIZE_MB: int = 32
-    UPLOAD_DIR: str = "/tmp/hind_uploads"
+    UPLOAD_DIR: str = default_upload_dir()
     FILE_RETENTION_HOURS: int = 24
 
-    # External APIs (optional)
+    # External APIs (optional, Phases 3 and 4)
     VIRUSTOTAL_API_KEY: str = ""
     MALWAREBAZAAR_API_KEY: str = ""
 
-    # Ollama
+    # Ollama (Phase 4)
     OLLAMA_BASE_URL: str = "http://ollama:11434"
     OLLAMA_MODEL: str = "mistral"
 
