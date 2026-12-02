@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest"
-import { defang, refang, validateHash, getSeverityColor } from "../lib/utils"
+import {
+  classifyIndicatorClient,
+  defang,
+  getSeverityColor,
+  refang,
+  validateHash,
+} from "../lib/utils"
 
 describe("defang & refang utilities", () => {
   it("defangs URLs containing http", () => {
@@ -35,5 +41,27 @@ describe("getSeverityColor mapping", () => {
     expect(getSeverityColor("high").hex).toBe("#f97316")
     expect(getSeverityColor("medium").hex).toBe("#f59e0b")
     expect(getSeverityColor("clean").hex).toBe("#22c55e")
+  })
+})
+
+describe("classifyIndicatorClient", () => {
+  it("refangs and classifies hashes, URLs, domains, and public/private IPs", () => {
+    const hashRes = classifyIndicatorClient("275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f")
+    expect(hashRes.type).toBe("hash")
+
+    const urlRes = classifyIndicatorClient("hxxps[:]//evil[.]example[.]com/a(.)js")
+    expect(urlRes.type).toBe("url")
+    expect(urlRes.wasCleaned).toBe(true)
+    expect(urlRes.cleaned).toBe("https://evil.example.com/a.js")
+
+    const privIp = classifyIndicatorClient("192.168.1.10")
+    expect(privIp.isPrivateOrReserved).toBe(true)
+
+    const pubIp = classifyIndicatorClient("2001:4860:4860::8888")
+    expect(pubIp.type).toBe("ip")
+    expect(pubIp.isPrivateOrReserved).toBe(false)
+
+    const dom = classifyIndicatorClient("xn--e1afmkfd.xn--p1ai")
+    expect(dom.type).toBe("domain")
   })
 })

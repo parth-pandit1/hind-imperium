@@ -17,6 +17,213 @@ export function formatBytes(bytes?: number | null, decimals = 2): string {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`
 }
 
+export type IndicatorType = "hash" | "url" | "domain" | "ip"
+
+export interface ClientClassifiedIndicator {
+  cleaned: string
+  wasCleaned: boolean
+  type: IndicatorType | null
+  subtype?: string
+  isPrivateOrReserved?: boolean
+  error?: string
+}
+
+export function refangIndicator(raw: string): { cleaned: string; wasCleaned: boolean } {
+  const trimmed = raw.trim()
+  const cleaned = trimmed
+    .replace(/\[:\]/g, ":")
+    .replace(/\[\.\]/g, ".")
+    .replace(/\(\.\)/g, ".")
+    .replace(/^hxxps:\/\//i, "https://")
+    .replace(/^hxxp:\/\//i, "http://")
+  return { cleaned, wasCleaned: cleaned !== trimmed }
+}
+
+function isIpv4(host: string): boolean {
+  const parts = host.split(".")
+  if (parts.length !== 4) return false
+  return parts.every((p) => /^(0|[1-9]\d{0,2})$/.test(p) && Number(p) <= 255)
+}
+
+function isNonPublicIpv4(ip: string): boolean {
+  const [a, b] = ip.split(".").map(Number)
+  if (a === 0 || a === 10 || a === 127) return true
+  if (a === 169 && b === 254) return true
+  if (a === 172 && b >= 16 && b <= 31) return true
+  if (a === 192 && b === 168) return true
+  if (a === 100 && b >= 64 && b <= 127) return true
+  if (a >= 224) return true
+  return false
+}
+
+function isIpv6(host: string): boolean {
+  const unwrapped = host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host
+  if (!unwrapped.includes(":")) return false
+  return /^[0-9a-f:]+$/i.test(unwrapped) && unwrapped.split(":").length >= 3
+}
+
+function isNonPublicIpv6(host: string): boolean {
+  const norm = (host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host).toLowerCase()
+  return (
+    norm === "::1" ||
+    norm === "::" ||
+    norm.startsWith("fe80:") ||
+    norm.startsWith("fc") ||
+    norm.startsWith("fd") ||
+    norm.startsWith("ff")
+  )
+}
+
+function isInternalHost(host: string, inUrl = false): boolean {
+  const lower = host.toLowerCase()
+  if (
+    lower === "localhost" ||
+    lower.endsWith(".localhost") ||
+    lower.endsWith(".local") ||
+    lower.endsWith(".internal") ||
+    lower.endsWith(".lan") ||
+    lower.endsWith(".home") ||
+    lower.endsWith(".corp") ||
+    lower.endsWith(".intranet") ||
+    lower.endsWith(".arpa")
+  ) {
+    return true
+  }
+  return inUrl && !lower.includes(".") && /^[a-z0-9-]+$/.test(lower)
+}
+
+const NON_TLD_EXTS = new Set([
+  "exe", "dll", "sys", "bat", "cmd", "vbs", "ps1", "tmp", "bak", "log",
+  "bin", "txt", "pdf", "doc", "docx", "xls", "xlsx", "zip", "rar", "7z", "sample",
+])
+
+export function classifyIndicatorClient(raw: string): ClientClassifiedIndicator {
+  const trimmed = raw.trim()
+  if (!trimmed) {
+    return { cleaned: "", wasCleaned: false, type: null }
+  }
+  if (trimmed.length > 2048) {
+    return {
+      cleaned: trimmed,
+      wasCleaned: false,
+      type: null,
+      error: "Input exceeds maximum length of 2048 characters.",
+    }
+  }
+
+  const { cleaned, wasCleaned } = refangIndicator(trimmed)
+  const hashAlgo = validateHash(cleaned)
+  if (hashAlgo) {
+    return {
+      cleaned: cleaned.toLowerCase(),
+      wasCleaned,
+      type: "hash",
+      subtype: hashAlgo,
+    }
+  }
+
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(cleaned)) {
+    if (!/^https?:\/\//i.test(cleaned)) {
+      return {
+        cleaned,
+        wasCleaned,
+        type: null,
+        error: "Only http:// and https:// URLs are supported.",
+      }
+    }
+    try {
+      const parsed = new URL(cleaned)
+      const host = parsed.hostname.toLowerCase()
+      if (!host) {
+        return { cleaned, wasCleaned, type: null, error: "URL must include a hostname." }
+      }
+      if (
+        (isIpv4(host) && isNonPublicIpv4(host)) ||
+        (isIpv6(host) && isNonPublicIpv6(host)) ||
+        (!isIpv4(host) && !isIpv6(host) && isInternalHost(host, true))
+      ) {
+        return {
+          cleaned,
+          wasCleaned,
+          type: "url",
+          isPrivateOrReserved: true,
+          error: "Private or reserved address / internal hostnames are not queried.",
+        }
+      }
+      return { cleaned: parsed.toString(), wasCleaned, type: "url" }
+    } catch {
+      return { cleaned, wasCleaned, type: null, error: "Malformed URL." }
+    }
+  }
+
+  if (isIpv4(cleaned)) {
+    return {
+      cleaned,
+      wasCleaned,
+      type: "ip",
+      subtype: "ipv4",
+      isPrivateOrReserved: isNonPublicIpv4(cleaned),
+      error: isNonPublicIpv4(cleaned)
+        ? "Private or reserved IPv4 address cannot be queried externally."
+        : undefined,
+    }
+  }
+
+  if (isIpv6(cleaned)) {
+    return {
+      cleaned,
+      wasCleaned,
+      type: "ip",
+      subtype: "ipv6",
+      isPrivateOrReserved: isNonPublicIpv6(cleaned),
+      error: isNonPublicIpv6(cleaned)
+        ? "Private or reserved IPv6 address cannot be queried externally."
+        : undefined,
+    }
+  }
+
+  if (/[\/\s:?#@]/.test(cleaned)) {
+    return {
+      cleaned,
+      wasCleaned,
+      type: null,
+      error: "Invalid format. Enter a hash, IP, domain, or http(s):// URL.",
+    }
+  }
+
+  const host = cleaned.replace(/\.+$/, "").toLowerCase()
+  if (isInternalHost(host, false)) {
+    return {
+      cleaned: host,
+      wasCleaned,
+      type: null,
+      isPrivateOrReserved: true,
+      error: "Private or internal hostnames are not queried.",
+    }
+  }
+
+  const labels = host.split(".")
+  if (labels.length < 2) {
+    return {
+      cleaned: host,
+      wasCleaned,
+      type: null,
+      error: "Enter a valid hash, IP, domain, or http(s):// URL.",
+    }
+  }
+  const tld = labels[labels.length - 1] || ""
+  if (NON_TLD_EXTS.has(tld) || !/^([a-z]{2,63}|xn--[a-z0-9]{2,59})$/i.test(tld)) {
+    return {
+      cleaned: host,
+      wasCleaned,
+      type: null,
+      error: "Enter a valid domain with a public TLD (e.g. example.com).",
+    }
+  }
+
+  return { cleaned: host, wasCleaned, type: "domain" }
+}
+
 export function validateHash(hash: string): "sha256" | "sha1" | "md5" | null {
   const clean = hash.trim().toLowerCase()
   if (/^[a-f0-9]{64}$/.test(clean)) return "sha256"
