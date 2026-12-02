@@ -14,7 +14,7 @@ services:
         value: "32"
       - key: VT_API_KEY
         sync: false
-      - key: MALWAREBAZAAR_AUTH_KEY
+      - key: ABUSECH_AUTH_KEY
         sync: false
       - key: CORS_ORIGINS
         sync: false

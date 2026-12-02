@@ -16,6 +16,7 @@ class Settings(BaseSettings):
 
     # External threat intelligence APIs (optional)
     VT_API_KEY: str = ""
+    ABUSECH_AUTH_KEY: str = ""
     MALWAREBAZAAR_AUTH_KEY: str = ""
 
     # VirusTotal free-tier quotas (process-wide)
@@ -24,6 +25,11 @@ class Settings(BaseSettings):
 
     # Allowed frontend origins (comma-separated string or JSON list, no wildcard)
     CORS_ORIGINS: list[str] | str = ["http://localhost:3000"]
+
+    @property
+    def abusech_key(self) -> str:
+        """Return configured abuse.ch Auth-Key, falling back to legacy MALWAREBAZAAR_AUTH_KEY."""
+        return (self.ABUSECH_AUTH_KEY or self.MALWAREBAZAAR_AUTH_KEY).strip()
 
     @field_validator("CORS_ORIGINS", mode="after")
     @classmethod
@@ -39,7 +45,7 @@ class Settings(BaseSettings):
             origins = [str(item).strip() for item in value]
         return [o for o in origins if o and o != "*"]
 
-    model_config = {"env_file": ".env", "extra": "ignore"}
+    model_config = {"env_file": (".env", "../.env"), "extra": "ignore"}
 
 
 settings = Settings()

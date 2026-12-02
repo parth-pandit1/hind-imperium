@@ -70,7 +70,7 @@ npm run dev
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `VT_API_KEY` | Optional VirusTotal Public API v3 key | *(empty)* |
-| `MALWAREBAZAAR_AUTH_KEY` | Optional abuse.ch MalwareBazaar Auth-Key | *(empty)* |
+| `ABUSECH_AUTH_KEY` | Optional abuse.ch Auth-Key shared by MalwareBazaar & URLhaus (`MALWAREBAZAAR_AUTH_KEY` fallback supported) | *(empty)* |
 | `MAX_UPLOAD_SIZE_MB` | Maximum multipart upload size in MB | `32` |
 | `CORS_ORIGINS` | Allowed frontend origins (comma-separated or JSON array, no `*`) | `["http://localhost:3000"]` |
 | `DEBUG` | Enable debug mode | `false` |

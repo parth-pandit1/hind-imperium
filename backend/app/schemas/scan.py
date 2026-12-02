@@ -97,6 +97,25 @@ class SandboxVerdict(BaseModel):
     category: str
 
 
+class DnsRecord(BaseModel):
+    type: str
+    value: str
+    ttl: int | None = None
+
+
+class IndicatorDetails(BaseModel):
+    final_url: str | None = None
+    title: str | None = None
+    http_status: int | None = None
+    registrar: str | None = None
+    creation_date: str | None = None
+    dns_records: list[DnsRecord] = Field(default_factory=list)
+    asn: int | None = None
+    as_owner: str | None = None
+    country: str | None = None
+    network: str | None = None
+
+
 class VirusTotalIntel(BaseModel):
     status: IntelStatus = "unconfigured"
     message: str | None = None
@@ -104,6 +123,7 @@ class VirusTotalIntel(BaseModel):
     suspicious: int = 0
     harmless: int = 0
     undetected: int = 0
+    reputation: int | None = None
     threat_label: str | None = None
     top_engines: list[TopEngine] = Field(default_factory=list)
     behavior_tags: list[str] = Field(default_factory=list)
@@ -111,6 +131,7 @@ class VirusTotalIntel(BaseModel):
     sandbox_verdicts: list[SandboxVerdict] = Field(default_factory=list)
     crowdsourced_yara: list[str] = Field(default_factory=list)
     vt_link: str | None = None
+    details: IndicatorDetails = Field(default_factory=IndicatorDetails)
     first_seen: str | None = None
     last_analysis: str | None = None
     cached: bool = False
@@ -124,6 +145,21 @@ class MalwareBazaarIntel(BaseModel):
     first_seen: str | None = None
     file_type: str | None = None
     delivery_method: str | None = None
+    cached: bool = False
+
+
+class UrlhausIntel(BaseModel):
+    status: IntelStatus = "unconfigured"
+    listed: bool = False
+    message: str | None = None
+    url_status: str | None = None
+    threat: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    date_added: str | None = None
+    url_count: int = 0
+    payload_count: int = 0
+    blacklists: dict[str, str] = Field(default_factory=dict)
+    urlhaus_link: str | None = None
     cached: bool = False
 
 
@@ -145,3 +181,4 @@ class AnalysisResult(BaseModel):
     yara: list[YaraMatch] = Field(default_factory=list)
     virustotal: VirusTotalIntel = Field(default_factory=VirusTotalIntel)
     malwarebazaar: MalwareBazaarIntel = Field(default_factory=MalwareBazaarIntel)
+    urlhaus: UrlhausIntel | None = None

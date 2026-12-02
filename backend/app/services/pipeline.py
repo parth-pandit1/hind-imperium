@@ -19,7 +19,9 @@ from app.services.analysis.pe import analyze_pe
 from app.services.analysis.scoring import calculate_threat_score
 from app.services.analysis.yara import scan_with_yara
 from app.services.intel.malwarebazaar import lookup_hash as mb_lookup
+from app.services.intel.urlhaus import lookup_indicator as uh_lookup
 from app.services.intel.virustotal import lookup_hash as vt_lookup
+from app.services.intel.virustotal import lookup_indicator as vt_indicator_lookup
 
 logger = structlog.get_logger(__name__)
 
@@ -191,11 +193,80 @@ async def stream_indicator_analysis(classified: ClassifiedIndicator) -> AsyncIte
             yield line
         return
 
-    yield _ndjson({
-        "type": "error",
-        "code": "unsupported_stage",
-        "message": f"{classified.indicator_type} lookup not yet wired.",
-    })
+    kind = classified.indicator_type
+    target = classified.cleaned
+
+    try:
+        # 1-5. Local binary stages do not apply to network/URL indicators
+        yield _stage_event("hashing", "running", 0)
+        yield _stage_event("hashing", "skipped", 0)
+        yield _partial_event(
+            "indicator",
+            {
+                "indicator_type": kind,
+                "indicator": target,
+                "was_cleaned": classified.was_cleaned,
+            },
+        )
+        for stage in ("pe", "entropy", "iocs", "yara"):
+            yield _stage_event(stage, "skipped", 0)
+
+        # 6. URLhaus (abuse.ch)
+        yield _stage_event("urlhaus", "running", 0)
+        t_uh = time.perf_counter()
+        uh_raw = await uh_lookup(kind, target)
+        uh_ms = _elapsed_ms(t_uh)
+        uh_clean = _strip_internal_meta(uh_raw)
+        yield _stage_event("urlhaus", _intel_stage_status(uh_clean), uh_ms)
+        yield _partial_event("urlhaus", uh_clean)
+
+        # 7. VirusTotal v3 (URL / domain / IP)
+        yield _stage_event("virustotal", "running", 0)
+        t_vt = time.perf_counter()
+        vt_raw = await vt_indicator_lookup(kind, target)
+        vt_ms = _elapsed_ms(t_vt)
+        vt_clean = _strip_internal_meta(vt_raw)
+        yield _stage_event("virustotal", _intel_stage_status(vt_clean), vt_ms)
+        yield _partial_event("virustotal", vt_clean)
+
+        # 8. Scoring
+        yield _stage_event("scoring", "running", 0)
+        t_score = time.perf_counter()
+        scored = calculate_threat_score({
+            "scan_type": kind,
+            "indicator": target,
+            "virustotal": vt_clean,
+            "urlhaus": uh_clean,
+        })
+        yield _stage_event("scoring", "done", _elapsed_ms(t_score))
+
+        final_result = {
+            "scan_type": kind,
+            "indicator_type": kind,
+            "indicator": target,
+            "was_cleaned": classified.was_cleaned,
+            **scored,
+            "hashes": {"md5": None, "sha1": None, "sha256": None},
+            "file": {
+                "filename": None,
+                "size": None,
+                "type": None,
+                "mime": None,
+                "extension_mismatch": False,
+            },
+            "pe": None,
+            "entropy": None,
+            "iocs": _empty_iocs(),
+            "yara": [],
+            "virustotal": vt_clean,
+            "malwarebazaar": {"status": "unconfigured"},
+            "urlhaus": uh_clean,
+        }
+        yield _ndjson({"type": "result", "data": final_result})
+
+    except Exception as exc:
+        logger.exception("indicator_stream_error", indicator_type=kind, error=str(exc))
+        yield _ndjson({"type": "error", "code": "analysis_failed", "message": str(exc)})
 
 
 async def stream_file_analysis(
