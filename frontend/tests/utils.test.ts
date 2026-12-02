@@ -32,6 +32,8 @@ describe("validateHash utility", () => {
 describe("getSeverityColor mapping", () => {
   it("returns dark-theme severity styles", () => {
     expect(getSeverityColor("critical").hex).toBe("#ef4444")
-    expect(getSeverityColor("clean").hex).toBe("#10b981")
+    expect(getSeverityColor("high").hex).toBe("#f97316")
+    expect(getSeverityColor("medium").hex).toBe("#f59e0b")
+    expect(getSeverityColor("clean").hex).toBe("#22c55e")
   })
 })

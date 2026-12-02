@@ -15,9 +15,9 @@ const jetbrainsMono = JetBrains_Mono({
 })
 
 export const metadata: Metadata = {
-  title: "Hind Imperium — Threat Intelligence & Malware Analysis",
+  title: "Hind Imperium — Threat Intelligence & Malware Triage Console",
   description:
-    "Stateless threat intelligence and static malware analysis console. Zero persistence.",
+    "Stateless threat intelligence and static malware analysis workspace powered by VirusTotal, MalwareBazaar, PE inspection, entropy, IOCs, and YARA.",
 }
 
 export default function RootLayout({
@@ -27,8 +27,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable}`}>
-      <body className="min-h-screen flex flex-col font-sans bg-slate-950 text-slate-100 antialiased">
-        <main className="flex-1">{children}</main>
+      <body className="min-h-screen flex flex-col font-sans antialiased selection:bg-cyan-500/30 selection:text-cyan-100">
+        <div className="soc-noise fixed inset-0 pointer-events-none z-0 print:hidden" />
+        <div className="relative z-10 flex min-h-screen flex-col">{children}</div>
       </body>
     </html>
   )
