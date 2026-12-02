@@ -1,6 +1,7 @@
 """Tests for regex-based IOC extraction."""
 
 from pathlib import Path
+
 from app.services.analysis.iocs import extract_iocs
 
 

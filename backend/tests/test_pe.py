@@ -1,6 +1,7 @@
 """Tests for PE file analysis."""
 
 from pathlib import Path
+
 from app.services.analysis.pe import analyze_pe
 
 

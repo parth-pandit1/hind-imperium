@@ -9,7 +9,8 @@ Severity Bands:
 
 Factors:
   1. YARA Signatures (max 85 points): Critical = 85, High = 55, Medium = 30, Low = 15
-  2. PE Structure & Imports (max 35 points): W^X violation (20), Raw size 0 (15), Suspicious APIs (up to 15)
+  2. PE Structure & Imports (max 35 points):
+     W^X violation (20), Raw size 0 (15), Suspicious APIs (up to 15)
   3. Entropy Analysis (max 25 points): Overall >= 7.2 (15), Section >= 7.5 (10), Overall >= 6.8 (8)
   4. Indicators of Compromise (max 15 points): 2 points per extracted network/registry indicator
 """

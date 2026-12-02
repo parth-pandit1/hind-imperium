@@ -14,7 +14,11 @@ KNOWN_MAGIC_SIGNATURES = [
     (b"Rar!\x1a\x07", "application/x-rar", "RAR Archive"),
     (b"7z\xbc\xaf\x27\x1c", "application/x-7z-compressed", "7-Zip Archive"),
     (b"\x1f\x8b", "application/gzip", "Gzip Compressed Archive"),
-    (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "application/x-ole-storage", "Microsoft Composite OLE Storage"),
+    (
+        b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",
+        "application/x-ole-storage",
+        "Microsoft Composite OLE Storage",
+    ),
 ]
 
 
@@ -71,19 +75,34 @@ def detect_filetype(file_path: Path, original_filename: str | None = None) -> di
     extension_mismatch = False
     pe_extensions = {".exe", ".dll", ".sys", ".scr", ".cpl", ".ocx"}
     doc_extensions = {".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".rtf", ".txt"}
-    archive_extensions = {".zip", ".rar", ".7z", ".tar", ".gz"}
+    archive_extensions = {".zip", ".rar", ".7z", ".tar", ".gz", ".jar", ".apk"}
 
-    is_pe_mime = mime in {"application/x-dosexec", "application/x-msdownload", "application/x-executable"}
-    is_doc_mime = mime in {"application/pdf", "application/msword", "application/x-ole-storage"} or "officedocument" in mime
-    is_archive_mime = mime in {"application/zip", "application/x-rar", "application/x-7z-compressed", "application/gzip"}
+    is_pe_mime = mime in {
+        "application/x-dosexec",
+        "application/x-msdownload",
+        "application/x-executable",
+    }
+    is_doc_mime = (
+        mime in {"application/pdf", "application/msword", "application/x-ole-storage"}
+        or "officedocument" in mime
+    )
+    is_archive_mime = mime in {
+        "application/zip",
+        "application/x-rar",
+        "application/x-7z-compressed",
+        "application/gzip",
+    }
 
-    # Flag: Executable masquerading as document or image
-    if is_pe_mime and suffix not in pe_extensions:
-        extension_mismatch = True
-    elif is_doc_mime and suffix not in doc_extensions:
-        extension_mismatch = True
-    elif is_archive_mime and suffix not in archive_extensions and suffix not in {".jar", ".apk", ".docx", ".xlsx"}:
-        extension_mismatch = True
+    # Flag: Executable masquerading as document or archive masquerading unexpectedly
+    extension_mismatch = (
+        (is_pe_mime and suffix not in pe_extensions)
+        or (is_doc_mime and suffix not in doc_extensions)
+        or (
+            is_archive_mime
+            and suffix not in archive_extensions
+            and suffix not in {".docx", ".xlsx"}
+        )
+    )
 
     return {
         "detected": description or mime,

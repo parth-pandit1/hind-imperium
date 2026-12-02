@@ -1,15 +1,6 @@
 import type { Metadata } from "next"
-import { Fraunces, Inter, JetBrains_Mono } from "next/font/google"
+import { Inter, JetBrains_Mono } from "next/font/google"
 import "./globals.css"
-import { Providers } from "./providers"
-import { NavbarWrapper } from "@/components/layout/NavbarWrapper"
-import { Footer } from "@/components/layout/Footer"
-
-const fraunces = Fraunces({
-  subsets: ["latin"],
-  variable: "--font-serif",
-  display: "swap",
-})
 
 const inter = Inter({
   subsets: ["latin"],
@@ -24,12 +15,9 @@ const jetbrainsMono = JetBrains_Mono({
 })
 
 export const metadata: Metadata = {
-  title: "Hind Imperium — Malware Analysis & Threat Intelligence",
+  title: "Hind Imperium — Threat Intelligence & Malware Analysis",
   description:
-    "An open, editorial threat analysis platform providing deterministic static inspection, IOC extraction, and local AI synthesis.",
-  icons: {
-    icon: "/favicon.ico",
-  },
+    "Stateless threat intelligence and static malware analysis console. Zero persistence.",
 }
 
 export default function RootLayout({
@@ -38,18 +26,9 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html
-      lang="en"
-      className={`${fraunces.variable} ${inter.variable} ${jetbrainsMono.variable}`}
-    >
-      <body className="min-h-screen flex flex-col font-sans bg-background text-foreground selection:bg-accent/20">
-        <Providers>
-          <div className="relative flex min-h-screen flex-col">
-            <NavbarWrapper />
-            <main className="flex-1">{children}</main>
-            <Footer />
-          </div>
-        </Providers>
+    <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable}`}>
+      <body className="min-h-screen flex flex-col font-sans bg-slate-950 text-slate-100 antialiased">
+        <main className="flex-1">{children}</main>
       </body>
     </html>
   )

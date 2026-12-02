@@ -1,5 +1,6 @@
 """PE (Portable Executable) file analysis — robust and crash-safe."""
 
+import contextlib
 import datetime
 from pathlib import Path
 from typing import Any
@@ -71,9 +72,9 @@ def analyze_pe(file_path: Path) -> dict[str, Any] | None:
     compile_time_str = None
     try:
         timestamp = pe.FILE_HEADER.TimeDateStamp
-        dt = datetime.datetime.fromtimestamp(timestamp, tz=datetime.timezone.utc)
+        dt = datetime.datetime.fromtimestamp(timestamp, tz=datetime.UTC)
         compile_time_str = dt.isoformat()
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
         if dt > now + datetime.timedelta(days=1):
             anomalies.append(f"Future compilation timestamp detected ({compile_time_str})")
         elif dt.year < 2000:
@@ -83,7 +84,6 @@ def analyze_pe(file_path: Path) -> dict[str, Any] | None:
 
     # 2. Sections
     sections: list[dict[str, Any]] = []
-    has_wx_section = False
 
     for section in getattr(pe, "sections", []):
         try:
@@ -103,11 +103,12 @@ def analyze_pe(file_path: Path) -> dict[str, Any] | None:
         is_executable = bool(characteristics & 0x20000000)
 
         if is_writable and is_executable:
-            has_wx_section = True
             anomalies.append(f"Section {name} is both Writable and Executable (W^X violation)")
 
         if raw_size == 0 and virtual_size > 0:
-            anomalies.append(f"Section {name} has raw size 0 but allocates {virtual_size} bytes (packing indicator)")
+            anomalies.append(
+                f"Section {name} has raw size 0 but allocates {virtual_size} bytes (packed)"
+            )
 
         if entropy > 7.5:
             anomalies.append(f"Section {name} exhibits very high entropy ({entropy:.2f} / 8.0)")
@@ -166,10 +167,8 @@ def analyze_pe(file_path: Path) -> dict[str, Any] | None:
     if suspicious_count >= 5:
         anomalies.append(f"High number of suspicious API imports ({suspicious_count} detected)")
 
-    try:
+    with contextlib.suppress(Exception):
         pe.close()
-    except Exception:
-        pass
 
     return {
         "is_pe": True,

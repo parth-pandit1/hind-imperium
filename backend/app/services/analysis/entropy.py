@@ -23,7 +23,9 @@ def calculate_entropy(data: bytes) -> float:
     return round(entropy, 4)
 
 
-def analyze_entropy(file_path: Path, pe_sections: list[dict] | None = None) -> dict[str, float | list[dict]]:
+def analyze_entropy(
+    file_path: Path, pe_sections: list[dict] | None = None
+) -> dict[str, float | list[dict]]:
     """Calculate overall file entropy and per-section entropy for PE or chunked sections."""
     try:
         data = file_path.read_bytes()

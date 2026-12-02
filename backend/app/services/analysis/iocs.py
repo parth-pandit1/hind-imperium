@@ -2,23 +2,28 @@
 
 import re
 from pathlib import Path
-from typing import Any
 
 # Specific IOC extraction patterns
 PATTERNS = {
-    "ipv4": re.compile(r"\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b"),
+    "ipv4": re.compile(
+        r"\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}"
+        r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b"
+    ),
     "domain": re.compile(
-        r"\b(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+(?:com|net|org|edu|gov|io|ru|cn|xyz|top|info|me|online|site|club|vip|cc|tk|ml|ga|cf|gq)\b",
+        r"\b(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+"
+        r"(?:com|net|org|edu|gov|io|ru|cn|xyz|top|info|me|online|site|club|vip|cc|tk|ml|ga|cf|gq)\b",
         re.IGNORECASE,
     ),
     "url": re.compile(r"https?://[a-zA-Z0-9\-._~:/?#\[\]@!$&'()*+,;=%]{4,}", re.IGNORECASE),
     "email": re.compile(r"\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b"),
     "registry_key": re.compile(
-        r"\b(?:HKEY_LOCAL_MACHINE|HKEY_CURRENT_USER|HKEY_CLASSES_ROOT|HKEY_USERS|HKLM|HKCU)\\[a-zA-Z0-9_\\\.\-]{2,}\b",
+        r"\b(?:HKEY_LOCAL_MACHINE|HKEY_CURRENT_USER|HKEY_CLASSES_ROOT|HKEY_USERS|HKLM|HKCU)"
+        r"\\[a-zA-Z0-9_\\\.\-]{2,}\b",
         re.IGNORECASE,
     ),
     "file_path": re.compile(
-        r"\b(?:[a-zA-Z]:\\|%(?:SystemRoot|APPDATA|LOCALAPPDATA|TEMP)%\\)(?:[^\\/:*?\"<>|\r\n]+\\)*[^\\/:*?\"<>|\r\n]+\b",
+        r"\b(?:[a-zA-Z]:\\|%(?:SystemRoot|APPDATA|LOCALAPPDATA|TEMP)%\\)"
+        r"(?:[^\\/:*?\"<>|\r\n]+\\)*[^\\/:*?\"<>|\r\n]+\b",
         re.IGNORECASE,
     ),
 }
@@ -74,7 +79,11 @@ def extract_iocs(file_path: Path) -> dict[str, list[str]]:
     domains = set()
     for d in PATTERNS["domain"].findall(text):
         lower_d = d.lower()
-        if lower_d not in BENIGN_DOMAINS and not lower_d.endswith(".dll") and not lower_d.endswith(".exe"):
+        if (
+            lower_d not in BENIGN_DOMAINS
+            and not lower_d.endswith(".dll")
+            and not lower_d.endswith(".exe")
+        ):
             domains.add(lower_d)
     results["domains"] = sorted(list(domains))[:50]
 

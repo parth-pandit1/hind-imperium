@@ -1,6 +1,7 @@
 """Tests for file type detection and extension mismatch analysis."""
 
 from pathlib import Path
+
 from app.services.analysis.filetype import detect_filetype
 
 

@@ -13,9 +13,11 @@ def parse_yara_rule_file(rule_path: Path) -> list[dict[str, Any]]:
     rules: list[dict[str, Any]] = []
 
     # Find each rule block by locating 'rule <name>' and matching opening and closing braces
-    rule_starts = list(re.finditer(r"rule\s+([a-zA-Z0-9_]+)\s*(?::\s*[a-zA-Z0-9_\s]+)?\s*\{", content))
+    rule_starts = list(
+        re.finditer(r"rule\s+([a-zA-Z0-9_]+)\s*(?::\s*[a-zA-Z0-9_\s]+)?\s*\{", content)
+    )
 
-    for idx, match in enumerate(rule_starts):
+    for _idx, match in enumerate(rule_starts):
         rule_name = match.group(1)
         start_brace = match.end() - 1
 
@@ -42,10 +44,7 @@ def parse_yara_rule_file(rule_path: Path) -> list[dict[str, Any]]:
                         break
             escape = False
 
-        if body_end == -1:
-            body = content[start_brace + 1 :]
-        else:
-            body = content[start_brace + 1 : body_end]
+        body = content[start_brace + 1:] if body_end == -1 else content[start_brace + 1:body_end]
 
         # Extract metadata
         meta: dict[str, str] = {}
@@ -116,15 +115,14 @@ def fallback_scan_file(file_path: Path) -> list[dict[str, Any]]:
             if "uint16(0) == 0x5a4d" in condition and not data.startswith(b"MZ"):
                 continue
 
-            if "$eicar" in matched_vars:
-                is_match = True
-            elif "any of" in condition and len(matched_vars) >= 1:
-                is_match = True
-            elif "2 of" in condition and len(matched_vars) >= 2:
-                is_match = True
-            elif len(matched_vars) > 0 and len(matched_vars) == len(r["strings"]):
-                is_match = True
-            elif len(matched_vars) > 0 and " or " in condition:
+            all_matched = len(matched_vars) > 0 and len(matched_vars) == len(r["strings"])
+            if (
+                "$eicar" in matched_vars
+                or ("any of" in condition and len(matched_vars) >= 1)
+                or ("2 of" in condition and len(matched_vars) >= 2)
+                or all_matched
+                or (len(matched_vars) > 0 and " or " in condition)
+            ):
                 is_match = True
 
             if is_match:

@@ -1,6 +1,7 @@
 """Tests for printable string extraction and security tagging."""
 
 from pathlib import Path
+
 from app.services.analysis.strings import extract_strings
 
 

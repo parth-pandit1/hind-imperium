@@ -14,10 +14,36 @@ TAG_PATTERNS = [
     ("ip", re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")),
     ("registry", re.compile(r"\b(?:HKEY_|HKLM\\|HKCU\\|Software\\Microsoft)", re.IGNORECASE)),
     ("path", re.compile(r"(?:[a-zA-Z]:\\|/bin/|/usr/|/etc/)", re.IGNORECASE)),
-    ("api", re.compile(r"\b(?:VirtualAlloc|CreateProcess|WriteProcessMemory|LoadLibrary|GetProcAddress|ShellExecute|WinExec)\w*\b", re.IGNORECASE)),
-    ("crypto", re.compile(r"\b(?:AES|RSA|DES|RC4|SHA256|MD5|BEGIN RSA|BEGIN PUBLIC KEY|Bitcoin|wallet\.dat)\b", re.IGNORECASE)),
-    ("powershell", re.compile(r"\b(?:powershell|cmd\.exe|IEX|DownloadString|WScript|cscript)\b", re.IGNORECASE)),
-    ("ransomware", re.compile(r"\b(?:vssadmin|delete shadows|wbadmin|recover your files|\.locked)\b", re.IGNORECASE)),
+    (
+        "api",
+        re.compile(
+            r"\b(?:VirtualAlloc|CreateProcess|WriteProcessMemory|LoadLibrary|"
+            r"GetProcAddress|ShellExecute|WinExec)\w*\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "crypto",
+        re.compile(
+            r"\b(?:AES|RSA|DES|RC4|SHA256|MD5|BEGIN RSA|BEGIN PUBLIC KEY|"
+            r"Bitcoin|wallet\.dat)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "powershell",
+        re.compile(
+            r"\b(?:powershell|cmd\.exe|IEX|DownloadString|WScript|cscript)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "ransomware",
+        re.compile(
+            r"\b(?:vssadmin|delete shadows|wbadmin|recover your files|\.locked)\b",
+            re.IGNORECASE,
+        ),
+    ),
 ]
 
 

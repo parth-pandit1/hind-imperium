@@ -1,6 +1,7 @@
 """Tests for YARA rule scanning and rule files."""
 
 from pathlib import Path
+
 from app.services.analysis.yara import RULES_DIR, scan_with_yara
 
 
