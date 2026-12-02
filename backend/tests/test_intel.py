@@ -278,6 +278,8 @@ async def test_urlhaus_url_and_host_cases():
         body = request.content.decode()
         if "429" in body:
             return httpx.Response(429)
+        if "403" in body:
+            return httpx.Response(403, json={"query_status": "unknown_auth_key"})
         if "timeout" in body:
             raise httpx.ReadTimeout("timed out")
         if "clean.example" in body:
@@ -323,6 +325,9 @@ async def test_urlhaus_url_and_host_cases():
         u_429 = await urlhaus.lookup_indicator(
             "domain", "429.example", auth_key="uh-key", cache=cache, client=client
         )
+        u_403 = await urlhaus.lookup_indicator(
+            "domain", "403.example", auth_key="uh-key", cache=cache, client=client
+        )
         u_to = await urlhaus.lookup_indicator(
             "domain", "timeout.example", auth_key="uh-key", cache=cache, client=client
         )
@@ -333,4 +338,5 @@ async def test_urlhaus_url_and_host_cases():
     assert h_hit["blacklists"]["surbl"] == "listed"
     assert h_miss["status"] == "not_found" and h_miss["listed"] is False
     assert u_429["status"] == "quota_reached"
+    assert u_403["status"] == "error" and "HTTP 403" in u_403["message"]
     assert u_to["status"] == "error"

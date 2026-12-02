@@ -72,6 +72,16 @@ async def lookup_indicator(
                 "message": "URLhaus rate limit reached (HTTP 429).",
             }
 
+        if response.status_code in {401, 403}:
+            logger.warning("urlhaus_auth_rejected", status_code=response.status_code)
+            return {
+                "status": "error",
+                "listed": False,
+                "message": (
+                    f"ABUSECH_AUTH_KEY was rejected by URLhaus (HTTP {response.status_code})."
+                ),
+            }
+
         response.raise_for_status()
         payload = response.json()
         query_status = str(payload.get("query_status", "")).lower()
