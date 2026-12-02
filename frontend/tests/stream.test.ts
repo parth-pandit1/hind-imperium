@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest"
-import { ApiRequestError, consumeNdjsonStream, streamAnalyzeHash } from "../lib/api"
+import { ApiRequestError, consumeNdjsonStream, streamAnalyzeIndicator } from "../lib/api"
 import { StreamEvent } from "../lib/types"
 
 describe("consumeNdjsonStream", () => {
@@ -46,7 +46,7 @@ describe("consumeNdjsonStream", () => {
     )
 
     try {
-      await streamAnalyzeHash("a".repeat(64), () => {})
+      await streamAnalyzeIndicator("a".repeat(64), () => {})
       expect.unreachable("Expected 429 error")
     } catch (err) {
       expect(err).toBeInstanceOf(ApiRequestError)

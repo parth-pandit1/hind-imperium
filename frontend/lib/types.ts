@@ -133,7 +133,10 @@ export interface MalwareBazaarIntel {
 }
 
 export interface AnalysisResult {
-  scan_type: "file" | "hash"
+  scan_type: "file" | "hash" | "url" | "domain" | "ip"
+  indicator_type?: "file" | "hash" | "url" | "domain" | "ip"
+  indicator?: string | null
+  was_cleaned?: boolean
   analyzed_at?: string
   score: number
   verdict: VerdictLabel
@@ -151,7 +154,7 @@ export interface AnalysisResult {
 }
 
 export interface PartialStreamState {
-  scanType: "file" | "hash"
+  scanType: "file" | "hash" | "url" | "domain" | "ip"
   hashes?: HashesSummary
   file?: FileMetadata
   pe?: PeSummary | null

@@ -112,17 +112,17 @@ export async function checkBackendHealth(signal?: AbortSignal): Promise<boolean>
   }
 }
 
-export async function streamAnalyzeHash(
-  hash: string,
+export async function streamAnalyzeIndicator(
+  value: string,
   onEvent: (event: StreamEvent) => void,
   signal?: AbortSignal
 ): Promise<void> {
   await executeStreamFetch(
-    `${API_BASE}/api/v1/analyze/hash`,
+    `${API_BASE}/api/v1/analyze/indicator`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ hash }),
+      body: JSON.stringify({ value }),
       signal,
     },
     onEvent

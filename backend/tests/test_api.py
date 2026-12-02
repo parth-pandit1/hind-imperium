@@ -113,24 +113,31 @@ def test_analyze_hash_normalized_and_vt_429_resilience(client: TestClient, monke
     monkeypatch.setattr("app.services.pipeline.mb_lookup", fake_mb_hit)
 
     upper_sha = "275A021BBFB6489E54D471899F7DB9D1663FC695EC2FE2A2C4538AABF651FD0F"
-    res = client.post("/api/v1/analyze/hash", json={"hash": upper_sha})
+    res = client.post("/api/v1/analyze/indicator", json={"value": upper_sha})
     assert res.status_code == 200
 
     events = _parse_ndjson(res.text)
     result = events[-1]["data"]
+    assert result["indicator_type"] == "hash"
     assert result["hashes"]["sha256"] == upper_sha.lower()
     assert result["virustotal"]["status"] == "quota_reached"
     assert result["malwarebazaar"]["signature"] == "EICAR"
     assert result["score"] == 30
 
 
-def test_reject_invalid_hash(client: TestClient):
+def test_reject_invalid_and_private_indicator(client: TestClient):
     ip_rate_limiter.reset()
-    bad = client.post("/api/v1/analyze/hash", json={"hash": "invalid_hash"})
+    bad = client.post("/api/v1/analyze/indicator", json={"value": "invalid_indicator"})
     assert bad.status_code == 400
 
+    priv = client.post("/api/v1/analyze/indicator", json={"value": "127.0.0.1"})
+    assert priv.status_code == 200
+    events = _parse_ndjson(priv.text)
+    assert events[-1]["type"] == "error"
+    assert events[-1]["code"] == "private_address"
 
-def test_rate_limit_hash_and_file(client: TestClient, monkeypatch):
+
+def test_rate_limit_indicator_and_file(client: TestClient, monkeypatch):
     async def noop(h: str, **kwargs):
         return {"status": "unconfigured"}
 
@@ -139,12 +146,12 @@ def test_rate_limit_hash_and_file(client: TestClient, monkeypatch):
 
     ip_rate_limiter.reset()
     for _ in range(20):
-        ok = client.post("/api/v1/analyze/hash", json={"hash": "0" * 64})
+        ok = client.post("/api/v1/analyze/indicator", json={"value": "0" * 64})
         assert ok.status_code == 200
 
-    blocked_hash = client.post("/api/v1/analyze/hash", json={"hash": "0" * 64})
-    assert blocked_hash.status_code == 429
-    assert "retry-after" in {k.lower() for k in blocked_hash.headers}
+    blocked_ind = client.post("/api/v1/analyze/indicator", json={"value": "0" * 64})
+    assert blocked_ind.status_code == 429
+    assert "retry-after" in {k.lower() for k in blocked_ind.headers}
 
     ip_rate_limiter.reset()
     for _ in range(5):

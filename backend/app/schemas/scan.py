@@ -15,8 +15,11 @@ VerdictLabel = Literal[
 IntelStatus = Literal["ok", "not_found", "quota_reached", "unconfigured", "error"]
 
 
-class HashLookupRequest(BaseModel):
-    hash: str = Field(..., min_length=1, max_length=128)
+IndicatorKind = Literal["file", "hash", "url", "domain", "ip"]
+
+
+class IndicatorLookupRequest(BaseModel):
+    value: str = Field(..., min_length=1, max_length=4096)
 
 
 class HashesSummary(BaseModel):
@@ -125,7 +128,10 @@ class MalwareBazaarIntel(BaseModel):
 
 
 class AnalysisResult(BaseModel):
-    scan_type: Literal["file", "hash"]
+    scan_type: IndicatorKind
+    indicator_type: IndicatorKind
+    indicator: str | None = None
+    was_cleaned: bool = False
     score: int
     verdict: VerdictLabel
     severity: SeverityLevel

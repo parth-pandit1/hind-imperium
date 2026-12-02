@@ -10,7 +10,7 @@ import {
   ApiRequestError,
   checkBackendHealth,
   streamAnalyzeFile,
-  streamAnalyzeHash,
+  streamAnalyzeIndicator,
 } from "@/lib/api"
 import {
   EntropySummary,
@@ -137,7 +137,7 @@ export default function HomePage() {
 
       try {
         if (submission.type === "hash") {
-          await streamAnalyzeHash(submission.hash, applyStreamEvent, controller.signal)
+          await streamAnalyzeIndicator(submission.hash, applyStreamEvent, controller.signal)
         } else {
           await streamAnalyzeFile(submission.file, applyStreamEvent, controller.signal)
         }

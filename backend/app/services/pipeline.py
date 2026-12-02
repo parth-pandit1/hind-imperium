@@ -10,6 +10,7 @@ from typing import Any
 import anyio
 import structlog
 
+from app.services.analysis.classifier import ClassifiedIndicator
 from app.services.analysis.entropy import analyze_entropy
 from app.services.analysis.filetype import detect_filetype
 from app.services.analysis.hashing import compute_hashes
@@ -163,6 +164,9 @@ async def stream_hash_analysis(clean_hash: str) -> AsyncIterator[str]:
 
         final_result = {
             "scan_type": "hash",
+            "indicator_type": "hash",
+            "indicator": clean_hash,
+            "was_cleaned": False,
             **scored,
             "hashes": hashes,
             "file": file_info,
@@ -178,6 +182,20 @@ async def stream_hash_analysis(clean_hash: str) -> AsyncIterator[str]:
     except Exception as exc:
         logger.exception("hash_stream_error", hash=clean_hash, error=str(exc))
         yield _ndjson({"type": "error", "code": "analysis_failed", "message": str(exc)})
+
+
+async def stream_indicator_analysis(classified: ClassifiedIndicator) -> AsyncIterator[str]:
+    """Stream NDJSON events for hash, URL, domain, or IP indicators."""
+    if classified.indicator_type == "hash":
+        async for line in stream_hash_analysis(classified.cleaned):
+            yield line
+        return
+
+    yield _ndjson({
+        "type": "error",
+        "code": "unsupported_stage",
+        "message": f"{classified.indicator_type} lookup not yet wired.",
+    })
 
 
 async def stream_file_analysis(
@@ -312,6 +330,9 @@ async def stream_file_analysis(
 
         final_result = {
             "scan_type": "file",
+            "indicator_type": "file",
+            "indicator": safe_name,
+            "was_cleaned": False,
             "analyzed_at": datetime.datetime.now(datetime.UTC).isoformat(),
             **scored,
             "hashes": hashes,

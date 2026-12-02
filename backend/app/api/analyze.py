@@ -1,8 +1,9 @@
 """Stateless streaming analysis API routes."""
 
 import hashlib
-import re
+import json
 import tempfile
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Annotated
 
@@ -11,12 +12,16 @@ from fastapi.responses import StreamingResponse
 
 from app.core.config import settings
 from app.core.rate_limiting import ip_rate_limiter
-from app.schemas.scan import HashLookupRequest
-from app.services.pipeline import stream_file_analysis, stream_hash_analysis
+from app.schemas.scan import IndicatorLookupRequest
+from app.services.analysis.classifier import (
+    IndicatorValidationError,
+    PrivateIndicatorError,
+    classify_indicator,
+)
+from app.services.pipeline import stream_file_analysis, stream_indicator_analysis
 
 router = APIRouter(tags=["analyze"])
 
-HEX_RE = re.compile(r"^[a-f0-9]+$")
 STREAM_HEADERS = {
     "X-Accel-Buffering": "no",
     "Cache-Control": "no-cache",
@@ -43,26 +48,36 @@ def _enforce_ip_limit(request: Request, scope: str, limit: int) -> None:
         )
 
 
-def _validate_hash(raw_hash: str) -> str:
-    clean = raw_hash.strip().lower()
-    if len(clean) not in {32, 40, 64} or not HEX_RE.match(clean):
+async def _private_address_stream(message: str) -> AsyncIterator[str]:
+    yield json.dumps(
+        {"type": "error", "code": "private_address", "message": message},
+        separators=(",", ":"),
+    ) + "\n"
+
+
+@router.post("/analyze/indicator")
+async def analyze_indicator(
+    request: Request,
+    payload: IndicatorLookupRequest,
+) -> StreamingResponse:
+    """Validate/classify indicator (hash/URL/domain/IP) and stream stateless NDJSON."""
+    _enforce_ip_limit(request, "indicator", limit=20)
+    try:
+        classified = classify_indicator(payload.value)
+    except PrivateIndicatorError as exc:
+        return StreamingResponse(
+            _private_address_stream(str(exc)),
+            media_type="application/x-ndjson",
+            headers=STREAM_HEADERS,
+        )
+    except IndicatorValidationError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid hash. Enter a 32-char MD5, 40-char SHA1, or 64-char SHA256 hex string.",
-        )
-    return clean
+            detail=str(exc),
+        ) from exc
 
-
-@router.post("/analyze/hash")
-async def analyze_hash(
-    request: Request,
-    payload: HashLookupRequest,
-) -> StreamingResponse:
-    """Validate hash and stream stateless threat-intel analysis over NDJSON."""
-    _enforce_ip_limit(request, "hash", limit=20)
-    clean_hash = _validate_hash(payload.hash)
     return StreamingResponse(
-        stream_hash_analysis(clean_hash),
+        stream_indicator_analysis(classified),
         media_type="application/x-ndjson",
         headers=STREAM_HEADERS,
     )
