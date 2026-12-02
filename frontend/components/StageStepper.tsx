@@ -21,7 +21,10 @@ interface StageStepperProps {
 
 export function StageStepper({ stages, active }: StageStepperProps) {
   const runningStage = stages.find((s) => s.status === "running")
-  const doneCount = stages.filter((s) => s.status !== "pending" && s.status !== "running").length
+  const completedCount = stages.filter(
+    (s) => s.status === "done" || s.status === "failed"
+  ).length
+  const skippedCount = stages.filter((s) => s.status === "skipped").length
 
   return (
     <section
@@ -43,7 +46,7 @@ export function StageStepper({ stages, active }: StageStepperProps) {
         <p aria-live="polite" className="font-mono text-xs text-slate-400">
           {runningStage
             ? `Running ${STAGE_LABELS[runningStage.name]}...`
-            : `${doneCount} / ${stages.length} stages processed`}
+            : `${completedCount} completed, ${skippedCount} skipped`}
         </p>
       </div>
 

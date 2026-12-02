@@ -4,8 +4,11 @@ import * as React from "react"
 import {
   AlertTriangle,
   Check,
+  CheckCircle2,
   Copy,
+  ExternalLink,
   FileText,
+  Info,
   Printer,
   RotateCcw,
   ShieldAlert,
@@ -130,6 +133,18 @@ export function Dashboard({
     result.malwarebazaar.status !== "ok" &&
     result.virustotal.status !== "quota_reached" &&
     result.virustotal.status !== "error"
+
+  const vtBehaviorTags = virustotal?.behavior_tags ?? []
+  const vtCategories = virustotal?.threat_categories ?? []
+  const vtSandboxes = virustotal?.sandbox_verdicts ?? []
+  const vtCrowdsourcedYara = virustotal?.crowdsourced_yara ?? []
+  const vtLink = virustotal?.vt_link
+  const showBehaviorCard =
+    Boolean(vtLink) ||
+    vtBehaviorTags.length > 0 ||
+    vtCategories.length > 0 ||
+    vtSandboxes.length > 0 ||
+    vtCrowdsourcedYara.length > 0
 
   const handleCopySummary = async () => {
     if (!result) return
@@ -438,6 +453,132 @@ export function Dashboard({
           stageStatus("malwarebazaar") === "running" && <SkeletonCard title="MalwareBazaar" />
         )}
       </div>
+
+      {/* Behavior & Sandbox Card */}
+      {showBehaviorCard && (
+        <section className="glass-card rounded-2xl p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-cyan-300 print-text-dark">
+              Behavior &amp; Sandbox
+            </h3>
+            {vtLink && (
+              <a
+                href={vtLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/35 bg-cyan-500/10 px-3 py-1 font-mono text-[11px] font-medium text-cyan-200 transition-colors hover:border-cyan-400/70 hover:bg-cyan-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 print:hidden"
+              >
+                <span>View on VirusTotal</span>
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              </a>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {(vtCategories.length > 0 || vtBehaviorTags.length > 0) && (
+              <div className="space-y-2.5">
+                {vtCategories.length > 0 && (
+                  <div className="space-y-1.5">
+                    <h4 className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                      Threat Categories
+                    </h4>
+                    <div className="flex flex-wrap gap-1.5">
+                      {vtCategories.map((cat) => (
+                        <span
+                          key={cat}
+                          className="rounded-md border border-orange-500/35 bg-orange-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-orange-200 print:text-slate-900"
+                        >
+                          {cat}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {vtBehaviorTags.length > 0 && (
+                  <div className="space-y-1.5">
+                    <h4 className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                      Behavior Tags
+                    </h4>
+                    <div className="flex flex-wrap gap-1.5">
+                      {vtBehaviorTags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[11px] text-cyan-200 print:text-slate-900"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {(vtSandboxes.length > 0 || vtCrowdsourcedYara.length > 0) && (
+              <div className="space-y-2.5">
+                {vtSandboxes.length > 0 && (
+                  <div className="space-y-1.5">
+                    <h4 className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                      Sandbox Verdicts
+                    </h4>
+                    <div className="flex flex-wrap gap-1.5">
+                      {vtSandboxes.map((sb) => {
+                        const cat = sb.category.toLowerCase()
+                        const isMal = cat === "malicious"
+                        const isSusp = cat === "suspicious"
+                        const isClean = cat === "harmless" || cat === "undetected"
+                        const BadgeIcon = isMal
+                          ? ShieldAlert
+                          : isSusp
+                          ? AlertTriangle
+                          : isClean
+                          ? CheckCircle2
+                          : Info
+                        const cls = isMal
+                          ? "border-red-500/40 bg-red-500/15 text-red-200"
+                          : isSusp
+                          ? "border-amber-500/40 bg-amber-500/15 text-amber-200"
+                          : isClean
+                          ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
+                          : "border-slate-700 bg-slate-900 text-slate-300"
+                        return (
+                          <span
+                            key={`${sb.engine}-${sb.category}`}
+                            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] font-medium ${cls}`}
+                          >
+                            <BadgeIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>{sb.engine}:</span>
+                            <span className="uppercase">{sb.category}</span>
+                          </span>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {vtCrowdsourcedYara.length > 0 && (
+                  <div className="space-y-1.5">
+                    <h4 className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                      Crowdsourced YARA Rules
+                    </h4>
+                    <div className="flex flex-wrap gap-1.5">
+                      {vtCrowdsourcedYara.map((rule) => (
+                        <span
+                          key={rule}
+                          className="rounded-md border border-slate-700 bg-slate-900/80 px-2 py-0.5 font-mono text-[11px] text-slate-200 print:text-slate-900"
+                        >
+                          {rule}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* File-Only Section Entropy Chart */}
       {streamState.scanType === "file" &&

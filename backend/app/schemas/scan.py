@@ -89,6 +89,11 @@ class TopEngine(BaseModel):
     result: str
 
 
+class SandboxVerdict(BaseModel):
+    engine: str
+    category: str
+
+
 class VirusTotalIntel(BaseModel):
     status: IntelStatus = "unconfigured"
     message: str | None = None
@@ -98,6 +103,11 @@ class VirusTotalIntel(BaseModel):
     undetected: int = 0
     threat_label: str | None = None
     top_engines: list[TopEngine] = Field(default_factory=list)
+    behavior_tags: list[str] = Field(default_factory=list)
+    threat_categories: list[str] = Field(default_factory=list)
+    sandbox_verdicts: list[SandboxVerdict] = Field(default_factory=list)
+    crowdsourced_yara: list[str] = Field(default_factory=list)
+    vt_link: str | None = None
     first_seen: str | None = None
     last_analysis: str | None = None
     cached: bool = False

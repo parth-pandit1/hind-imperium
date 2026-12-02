@@ -32,7 +32,19 @@ async def test_virustotal_found_and_cached():
                         },
                         "popular_threat_classification": {
                             "suggested_threat_label": "eicar.test.file",
+                            "popular_threat_category": [
+                                {"value": "trojan", "count": 12},
+                                {"value": "downloader", "count": 5},
+                            ],
                         },
+                        "tags": [f"tag-{i}" for i in range(12)],
+                        "sandbox_verdicts": {
+                            "Zenbox": {"category": "malicious", "sandbox_name": "Zenbox"},
+                            "CAPA": {"category": "harmless", "sandbox_name": "CAPA"},
+                        },
+                        "crowdsourced_yara_results": [
+                            {"rule_name": f"yara_rule_{i}"} for i in range(7)
+                        ],
                         "last_analysis_results": {
                             f"Engine{i:02d}": {"category": "malicious", "result": f"Malware.{i}"}
                             for i in range(12)
@@ -59,6 +71,11 @@ async def test_virustotal_found_and_cached():
     assert res1["malicious"] == 58
     assert res1["threat_label"] == "eicar.test.file"
     assert len(res1["top_engines"]) == 8
+    assert len(res1["behavior_tags"]) == 8
+    assert res1["threat_categories"] == ["trojan", "downloader"]
+    assert res1["sandbox_verdicts"][0] == {"engine": "Zenbox", "category": "malicious"}
+    assert len(res1["crowdsourced_yara"]) == 5
+    assert res1["vt_link"] == f"https://www.virustotal.com/gui/file/{'275a' + '0' * 60}"
     assert res2["cached"] is True
 
 

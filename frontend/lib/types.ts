@@ -97,6 +97,11 @@ export interface TopEngine {
   result: string
 }
 
+export interface SandboxVerdict {
+  engine: string
+  category: string
+}
+
 export interface VirusTotalIntel {
   status: IntelStatus
   message?: string | null
@@ -106,6 +111,11 @@ export interface VirusTotalIntel {
   undetected?: number
   threat_label?: string | null
   top_engines?: TopEngine[]
+  behavior_tags?: string[]
+  threat_categories?: string[]
+  sandbox_verdicts?: SandboxVerdict[]
+  crowdsourced_yara?: string[]
+  vt_link?: string | null
   first_seen?: string | null
   last_analysis?: string | null
   cached?: boolean
