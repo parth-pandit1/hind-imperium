@@ -1,7 +1,117 @@
 # Hind Imperium
 
-Stateless threat intelligence and static malware analysis tool built with FastAPI and Next.js 14.
+**Stateless Threat Intelligence & Static Malware Analysis Platform**
 
-## Setup
+Hind Imperium is an instant, zero-persistence malware triage workspace built with FastAPI and Next.js 14. Uploaded samples are analyzed strictly statically in temporary isolation and deleted immediately once the stream completes. No database, cache server, accounts, or saved telemetry.
 
-Full setup and deployment instructions will be finalized in Phase 2/3.
+## Architecture
+
+```text
+Browser (Next.js 14 on Vercel)
+   │
+   ├─► POST /api/v1/analyze/file  ──┐
+   ├─► POST /api/v1/analyze/hash  ──┼─► FastAPI Single-Worker Stream (Render)
+   └─► GET  /health               ──┘      │
+                                           ├── Static Engine (hashes, filetype, pefile, entropy, YARA, IOCs)
+                                           ├── Threat Intel (VirusTotal v3 & MalwareBazaar — SHA/hash only)
+                                           ├── 24h In-Memory TTL Cache + 4/min & 500/day VT Quota Limiter
+                                           └── NDJSON StreamingResponse (real-time stage & partial events)
+```
+
+## Privacy & Safety Guarantees
+
+- **Zero storage**: Files are streamed to an isolated OS temp file, never executed, and deleted unconditionally in a `finally` block when analysis finishes or aborts.
+- **No cloud payload uploads**: Only cryptographic digests (MD5/SHA1/SHA256) are sent to VirusTotal and MalwareBazaar.
+- **Deterministic scoring**: Transparent 0–100 score across VirusTotal consensus, MalwareBazaar hits, YARA matches, PE anomalies, Shannon entropy, and extracted IOCs.
+
+## Local Setup
+
+### Prerequisites
+- Python 3.11+ (pinned `3.11.11` in `render.yaml`)
+- Node.js 20+ & npm
+
+### Backend — Linux / macOS
+
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+cp ../.env.example .env
+uvicorn main:app --host 0.0.0.0 --port 8000 --workers 1
+```
+
+### Backend — Windows (PowerShell)
+
+```powershell
+cd backend
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt
+Copy-Item ..\.env.example .env
+uvicorn main:app --host 0.0.0.0 --port 8000 --workers 1
+```
+
+*Note on `yara-python` on Windows Python 3.14:* `yara-python` ships prebuilt wheels up to Python 3.13 (`requirements.txt` restricts `yara-python` to `python_version < '3.14'`). When `yara-python` is not installed, `backend/app/services/analysis/yara.py` automatically runs its pure-Python YARA rule parser fallback.
+
+### Frontend
+
+```bash
+cd frontend
+cp .env.example .env.local
+npm install
+npm run dev
+```
+
+## Environment Variables
+
+### Backend (`backend/.env` or Render Environment)
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `VT_API_KEY` | Optional VirusTotal Public API v3 key | *(empty)* |
+| `MALWAREBAZAAR_AUTH_KEY` | Optional abuse.ch MalwareBazaar Auth-Key | *(empty)* |
+| `MAX_UPLOAD_SIZE_MB` | Maximum multipart upload size in MB | `32` |
+| `CORS_ORIGINS` | Allowed frontend origins (comma-separated or JSON array, no `*`) | `["http://localhost:3000"]` |
+| `DEBUG` | Enable debug mode | `false` |
+
+### Frontend (`frontend/.env.local` or Vercel Environment)
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `NEXT_PUBLIC_API_URL` | Direct URL to FastAPI backend (browser uploads directly, never proxied) | `http://localhost:8000` |
+
+## Limits
+
+- **File upload cap**: 32 MB (`HTTP 413` above cap; `HTTP 400` on 0-byte files).
+- **Per-IP rate limits**: 5 file scans and 20 hash lookups per 10 minutes (`HTTP 429` with `Retry-After`).
+- **VirusTotal free-tier quota**: 4 requests/minute and 500 requests/day process-wide; hitting quota emits a non-blocking notice while keeping all other results.
+- **In-memory TTL cache**: Up to 500 external lookup responses cached for 24 hours per worker instance.
+
+## Deployment
+
+### Backend on Render
+
+1. Create a Web Service from this repo using `render.yaml` (`rootDir: backend`, `PYTHON_VERSION: 3.11.11`, start command `uvicorn main:app --host 0.0.0.0 --port $PORT --workers 1`).
+2. Configure `VT_API_KEY`, `MALWAREBAZAAR_AUTH_KEY`, and `CORS_ORIGINS` (your Vercel domain) in Render Environment.
+
+### Frontend on Vercel
+
+1. Import the repository in Vercel and set **Root Directory** to `frontend`.
+2. Set `NEXT_PUBLIC_API_URL` to your deployed Render backend URL (no trailing slash).
+3. Deploy — Next.js communicates directly from the browser to the Render API over HTTPS/CORS.
+
+## Checks
+
+```bash
+# Backend
+cd backend
+pytest -v
+ruff check app tests main.py
+
+# Frontend
+cd frontend
+npm run lint
+npm run test
+npm run build
+```

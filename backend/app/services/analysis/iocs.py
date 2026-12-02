@@ -2,8 +2,10 @@
 
 import re
 from pathlib import Path
+from typing import Any
 
-# Specific IOC extraction patterns
+from app.services.analysis.strings import extract_strings
+
 PATTERNS = {
     "ipv4": re.compile(
         r"\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}"
@@ -28,20 +30,37 @@ PATTERNS = {
     ),
 }
 
-# False positive filters
 BENIGN_DOMAINS = {
-    "schemas.microsoft.com", "www.w3.org", "w3.org", "microsoft.com",
-    "schemas.openxmlformats.org", "purl.org", "xml.org",
+    "schemas.microsoft.com",
+    "www.w3.org",
+    "w3.org",
+    "microsoft.com",
+    "schemas.openxmlformats.org",
+    "purl.org",
+    "xml.org",
 }
 
 FILTERED_IPS = {"0.0.0.0", "255.255.255.255", "127.0.0.1"}
+MAX_IOCS_PER_TYPE = 50
 
 
-def extract_iocs(file_path: Path) -> dict[str, list[str]]:
-    """Extract and validate IOCs from printable strings in a binary or document."""
+def extract_iocs(file_path: Path) -> dict[str, Any]:
+    """Extract deduplicated IOCs grouped by type (capped at 50 each) with exact totals."""
+    empty_counts = {
+        "ips": 0,
+        "domains": 0,
+        "urls": 0,
+        "emails": 0,
+        "registry_keys": 0,
+        "file_paths": 0,
+    }
     try:
-        data = file_path.read_bytes()
-        text = data.decode("utf-8", errors="replace")
+        raw_text = file_path.read_bytes().decode("utf-8", errors="replace")
+        extracted = extract_strings(file_path, max_strings=2000)
+        unicode_text = "\n".join(
+            str(s["value"]) for s in extracted if s.get("encoding") == "utf-16le"
+        )
+        text = f"{raw_text}\n{unicode_text}" if unicode_text else raw_text
     except Exception:
         return {
             "ips": [],
@@ -50,33 +69,20 @@ def extract_iocs(file_path: Path) -> dict[str, list[str]]:
             "emails": [],
             "registry_keys": [],
             "file_paths": [],
+            "counts": empty_counts,
+            "total": 0,
         }
 
-    results: dict[str, list[str]] = {
-        "ips": [],
-        "domains": [],
-        "urls": [],
-        "emails": [],
-        "registry_keys": [],
-        "file_paths": [],
-    }
-
-    # IPv4
-    ips = set()
+    ips: set[str] = set()
     for ip in PATTERNS["ipv4"].findall(text):
         if ip not in FILTERED_IPS and not ip.startswith("0."):
-            # Avoid version numbers like 1.0.0.0
             octets = [int(x) for x in ip.split(".")]
             if sum(octets) > 2:
                 ips.add(ip)
-    results["ips"] = sorted(list(ips))[:50]
 
-    # URLs
-    urls = set(PATTERNS["url"].findall(text))
-    results["urls"] = sorted(list(urls))[:50]
+    urls = {u.rstrip(".,;)") for u in PATTERNS["url"].findall(text)}
 
-    # Domains
-    domains = set()
+    domains: set[str] = set()
     for d in PATTERNS["domain"].findall(text):
         lower_d = d.lower()
         if (
@@ -85,18 +91,25 @@ def extract_iocs(file_path: Path) -> dict[str, list[str]]:
             and not lower_d.endswith(".exe")
         ):
             domains.add(lower_d)
-    results["domains"] = sorted(list(domains))[:50]
 
-    # Emails
-    emails = set(PATTERNS["email"].findall(text))
-    results["emails"] = sorted(list(emails))[:50]
-
-    # Registry Keys
+    emails = {e.lower() for e in PATTERNS["email"].findall(text)}
     registry_keys = set(PATTERNS["registry_key"].findall(text))
-    results["registry_keys"] = sorted(list(registry_keys))[:50]
-
-    # File Paths
     file_paths = set(PATTERNS["file_path"].findall(text))
-    results["file_paths"] = sorted(list(file_paths))[:50]
 
-    return results
+    grouped = {
+        "ips": sorted(ips),
+        "domains": sorted(domains),
+        "urls": sorted(urls),
+        "emails": sorted(emails),
+        "registry_keys": sorted(registry_keys),
+        "file_paths": sorted(file_paths),
+    }
+
+    counts = {k: len(v) for k, v in grouped.items()}
+    total = sum(counts.values())
+
+    return {
+        **{k: v[:MAX_IOCS_PER_TYPE] for k, v in grouped.items()},
+        "counts": counts,
+        "total": total,
+    }

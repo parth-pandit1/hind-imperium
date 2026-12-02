@@ -7,29 +7,62 @@ from typing import Any
 
 # Known suspicious Windows APIs categorized by capability
 SUSPICIOUS_APIS = {
-    # Process Injection & Memory Manipulation
-    "virtualalloc", "virtualallocex", "virtualprotect", "virtualprotectex",
-    "writeprocessmemory", "readprocessmemory", "createremotethread", "ntcreatethreadex",
-    "queueuserapc", "setthreadcontext", "getthreadcontext", "resumethread",
-    "ntunmapviewofsection", "zwunmapviewofsection",
-    # Dynamic Resolution & Evasion
-    "loadlibrarya", "loadlibraryw", "loadlibraryexa", "loadlibraryexw",
-    "getprocaddress", "ldrloaddll", "ldrgetprocedureaddress",
-    # Anti-Debugging & Sandbox Evasion
-    "isdebuggerpresent", "checkremotedebuggerpresent", "ntqueryinformationprocess",
-    "outputdebugstringa", "outputdebugstringw", "gettickcount", "timegettime",
-    # Keylogging & Input Surveillance
-    "getasynckeystate", "getkeystate", "getkeyboardstate", "setwindowshookexa",
-    "setwindowshookexw", "registerhotkey",
-    # Persistence & Execution
-    "winexec", "shellexecutea", "shellexecutew", "createprocessa", "createprocessw",
-    "regcreatekeyexa", "regsetvalueexa", "regopenkeyexa",
-    # Crypto & Ransomware
-    "cryptencrypt", "cryptdecrypt", "cryptacquirecontexta", "cryptacquirecontextw",
-    "cryptgenrandom", "cryptgenkey",
-    # Network Communication
-    "urldownloadtofilea", "urldownloadtofilew", "internetopena", "internetopenurla",
-    "wsastartup", "connect", "send", "socket",
+    "virtualalloc",
+    "virtualallocex",
+    "virtualprotect",
+    "virtualprotectex",
+    "writeprocessmemory",
+    "readprocessmemory",
+    "createremotethread",
+    "ntcreatethreadex",
+    "queueuserapc",
+    "setthreadcontext",
+    "getthreadcontext",
+    "resumethread",
+    "ntunmapviewofsection",
+    "zwunmapviewofsection",
+    "loadlibrarya",
+    "loadlibraryw",
+    "loadlibraryexa",
+    "loadlibraryexw",
+    "getprocaddress",
+    "ldrloaddll",
+    "ldrgetprocedureaddress",
+    "isdebuggerpresent",
+    "checkremotedebuggerpresent",
+    "ntqueryinformationprocess",
+    "outputdebugstringa",
+    "outputdebugstringw",
+    "gettickcount",
+    "timegettime",
+    "getasynckeystate",
+    "getkeystate",
+    "getkeyboardstate",
+    "setwindowshookexa",
+    "setwindowshookexw",
+    "registerhotkey",
+    "winexec",
+    "shellexecutea",
+    "shellexecutew",
+    "createprocessa",
+    "createprocessw",
+    "regcreatekeyexa",
+    "regsetvalueexa",
+    "regopenkeyexa",
+    "cryptencrypt",
+    "cryptdecrypt",
+    "cryptacquirecontexta",
+    "cryptacquirecontextw",
+    "cryptgenrandom",
+    "cryptgenkey",
+    "urldownloadtofilea",
+    "urldownloadtofilew",
+    "internetopena",
+    "internetopenurla",
+    "wsastartup",
+    "connect",
+    "send",
+    "socket",
 }
 
 PACKER_INDICATORS = {
@@ -46,8 +79,8 @@ PACKER_INDICATORS = {
 }
 
 
-def analyze_pe(file_path: Path) -> dict[str, Any] | None:
-    """Safely extract PE headers, sections, imports, anomalies, and packer hints.
+def analyze_pe(file_path: Path) -> dict[str, Any]:
+    """Safely extract PE headers, sections, top suspicious imports, and anomalies.
 
     Never crashes on non-PE or malformed binaries.
     """
@@ -60,7 +93,8 @@ def analyze_pe(file_path: Path) -> dict[str, Any] | None:
             "is_pe": False,
             "compile_time": None,
             "sections": [],
-            "imports_by_dll": [],
+            "suspicious_imports": [],
+            "total_imports": 0,
             "anomalies": [],
             "packer_hints": [],
         }
@@ -68,7 +102,6 @@ def analyze_pe(file_path: Path) -> dict[str, Any] | None:
     anomalies: list[str] = []
     packer_hints: set[str] = set()
 
-    # 1. Compile Timestamp
     compile_time_str = None
     try:
         timestamp = pe.FILE_HEADER.TimeDateStamp
@@ -82,19 +115,17 @@ def analyze_pe(file_path: Path) -> dict[str, Any] | None:
     except Exception:
         anomalies.append("Invalid or corrupted PE compilation timestamp")
 
-    # 2. Sections
     sections: list[dict[str, Any]] = []
-
     for section in getattr(pe, "sections", []):
         try:
             name = section.Name.decode("utf-8", errors="replace").strip("\x00")
         except Exception:
             name = "unknown"
 
-        raw_size = getattr(section, "SizeOfRawData", 0)
-        virtual_size = getattr(section, "Misc_VirtualSize", 0)
+        raw_size = int(getattr(section, "SizeOfRawData", 0))
+        virtual_size = int(getattr(section, "Misc_VirtualSize", 0))
         try:
-            entropy = round(section.get_entropy(), 4)
+            entropy = round(float(section.get_entropy()), 4)
         except Exception:
             entropy = 0.0
 
@@ -110,24 +141,23 @@ def analyze_pe(file_path: Path) -> dict[str, Any] | None:
                 f"Section {name} has raw size 0 but allocates {virtual_size} bytes (packed)"
             )
 
-        if entropy > 7.5:
-            anomalies.append(f"Section {name} exhibits very high entropy ({entropy:.2f} / 8.0)")
+        if entropy >= 7.0:
+            anomalies.append(f"Section {name} exhibits high entropy ({entropy:.2f} / 8.0)")
 
-        # Packer name match
         for indicator, label in PACKER_INDICATORS.items():
             if indicator.lower() in name.lower():
                 packer_hints.add(label)
 
         sections.append({
-            "name": name,
+            "name": name or ".unnamed",
             "virtual_size": virtual_size,
             "raw_size": raw_size,
             "entropy": entropy,
         })
 
-    # 3. Imports by DLL and Suspicious API Detection
-    imports_by_dll: list[dict[str, Any]] = []
-    suspicious_count = 0
+    suspicious_imports: list[dict[str, str]] = []
+    seen_apis: set[str] = set()
+    total_imports = 0
 
     if hasattr(pe, "DIRECTORY_ENTRY_IMPORT"):
         for entry in pe.DIRECTORY_ENTRY_IMPORT:
@@ -136,7 +166,6 @@ def analyze_pe(file_path: Path) -> dict[str, Any] | None:
             except Exception:
                 dll_name = "unknown.dll"
 
-            functions = []
             for imp in entry.imports:
                 fn_name = ""
                 if imp.name:
@@ -150,22 +179,16 @@ def analyze_pe(file_path: Path) -> dict[str, Any] | None:
                 if not fn_name:
                     continue
 
-                is_suspicious = fn_name.lower() in SUSPICIOUS_APIS
-                if is_suspicious:
-                    suspicious_count += 1
+                total_imports += 1
+                fn_lower = fn_name.lower()
+                if fn_lower in SUSPICIOUS_APIS and fn_lower not in seen_apis:
+                    seen_apis.add(fn_lower)
+                    suspicious_imports.append({"name": fn_name, "dll": dll_name})
 
-                functions.append({
-                    "name": fn_name,
-                    "suspicious": is_suspicious,
-                })
-
-            imports_by_dll.append({
-                "dll": dll_name,
-                "functions": functions,
-            })
-
-    if suspicious_count >= 5:
-        anomalies.append(f"High number of suspicious API imports ({suspicious_count} detected)")
+    if len(suspicious_imports) >= 5:
+        anomalies.append(
+            f"High number of suspicious API imports ({len(suspicious_imports)} detected)"
+        )
 
     with contextlib.suppress(Exception):
         pe.close()
@@ -174,7 +197,8 @@ def analyze_pe(file_path: Path) -> dict[str, Any] | None:
         "is_pe": True,
         "compile_time": compile_time_str,
         "sections": sections,
-        "imports_by_dll": imports_by_dll,
+        "suspicious_imports": suspicious_imports[:10],
+        "total_imports": total_imports,
         "anomalies": anomalies,
-        "packer_hints": sorted(list(packer_hints)),
+        "packer_hints": sorted(packer_hints),
     }

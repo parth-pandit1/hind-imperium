@@ -1,67 +1,74 @@
-"""Tests for the transparent threat scoring engine."""
+"""Tests for explainable 0-100 threat scoring & verdict bands."""
 
-from app.services.analysis.scoring import calculate_threat_score
+from app.services.analysis.scoring import calculate_threat_score, verdict_for_score
+
+
+def test_verdict_bands():
+    assert verdict_for_score(0) == ("Clean", "clean")
+    assert verdict_for_score(19) == ("Clean", "clean")
+    assert verdict_for_score(20) == ("Low risk", "low")
+    assert verdict_for_score(39) == ("Low risk", "low")
+    assert verdict_for_score(40) == ("Suspicious", "medium")
+    assert verdict_for_score(59) == ("Suspicious", "medium")
+    assert verdict_for_score(60) == ("Likely malicious", "high")
+    assert verdict_for_score(79) == ("Likely malicious", "high")
+    assert verdict_for_score(80) == ("Malicious", "critical")
+    assert verdict_for_score(100) == ("Malicious", "critical")
 
 
 def test_clean_file_scores_zero():
-    """An empty analysis should score 0 in the clean band."""
-    result = calculate_threat_score({})
-    assert result["value"] == 0
+    result = calculate_threat_score({"scan_type": "file"})
+    assert result["score"] == 0
+    assert result["verdict"] == "Clean"
     assert result["severity"] == "clean"
     assert result["factors"] == []
 
 
-def test_critical_yara_matches():
-    """A critical YARA match (such as EICAR) places the sample in the critical severity band."""
-    analysis = {
-        "yara": [{"rule": "eicar_test_file", "severity": "critical"}],
-    }
-    result = calculate_threat_score(analysis)
-    assert result["value"] >= 80
-    assert result["severity"] == "critical"
-    assert any(f["name"] == "YARA Signatures" for f in result["factors"])
-
-
-def test_pe_anomalies_and_entropy():
-    """W^X violations and high entropy contribute additive score factors."""
-    analysis = {
-        "pe": {
-            "is_pe": True,
-            "anomalies": ["Section .text is both Writable and Executable (W^X violation)"],
-            "imports_by_dll": [
-                {"dll": "kernel32.dll", "functions": [{"name": "VirtualAlloc", "suspicious": True}]}
-            ],
+def test_intel_scoring_vt_and_malwarebazaar():
+    result = calculate_threat_score({
+        "scan_type": "hash",
+        "virustotal": {
+            "status": "ok",
+            "malicious": 50,
+            "suspicious": 0,
+            "harmless": 5,
+            "undetected": 15,
+            "threat_label": "ransomware.lockbit",
         },
-        "entropy": {
-            "overall": 7.4,
-            "sections": [{"name": ".text", "entropy": 7.6, "size": 1024}],
+        "malwarebazaar": {
+            "status": "ok",
+            "signature": "LockBit",
         },
-    }
-    result = calculate_threat_score(analysis)
-    assert result["value"] >= 45
-    assert result["severity"] in {"medium", "high"}
-    factor_names = [f["name"] for f in result["factors"]]
-    assert "PE Structure & Imports" in factor_names
-    assert "Entropy Analysis" in factor_names
+    })
+    # 40 (VT) + 25 (MB) = 65 -> Likely malicious
+    assert result["score"] == 65
+    assert result["verdict"] == "Likely malicious"
+    assert result["severity"] == "high"
+    labels = [f["label"] for f in result["factors"]]
+    assert "VirusTotal Detections" in labels
+    assert "MalwareBazaar Match" in labels
 
 
 def test_score_strictly_capped_at_100():
-    """Cumulative signals across all categories must never exceed 100."""
-    analysis = {
+    result = calculate_threat_score({
+        "scan_type": "file",
+        "virustotal": {
+            "status": "ok",
+            "malicious": 60,
+            "suspicious": 0,
+            "harmless": 0,
+            "undetected": 5,
+        },
+        "malwarebazaar": {"status": "ok", "signature": "LockBit"},
         "yara": [{"rule": "ransomware_shadow_deletion", "severity": "critical"}],
         "pe": {
             "is_pe": True,
-            "anomalies": [
-                "Section .text is both Writable and Executable (W^X violation)",
-                "Section UPX0 has raw size 0 but allocates 8192 bytes",
-            ],
-            "imports_by_dll": [
-                {"dll": "kernel32.dll", "functions": [{"name": "VirtualAlloc", "suspicious": True}]}
-            ],
+            "anomalies": ["W^X", "raw size 0"],
+            "suspicious_imports": [{"name": "VirtualAlloc", "dll": "KERNEL32.dll"}],
         },
-        "entropy": {"overall": 7.8, "sections": [{"name": ".upx", "entropy": 7.9, "size": 2048}]},
-        "iocs": {"urls": ["http://evil.com/c2"], "ips": ["1.2.3.4"]},
-    }
-    result = calculate_threat_score(analysis)
-    assert result["value"] == 100
+        "entropy": {"overall": 7.9, "sections": [{"name": ".upx", "entropy": 7.9, "size": 512}]},
+        "iocs": {"counts": {"urls": 3, "ips": 3, "registry_keys": 3}},
+    })
+    assert result["score"] == 100
+    assert result["verdict"] == "Malicious"
     assert result["severity"] == "critical"

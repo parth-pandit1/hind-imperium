@@ -1,5 +1,9 @@
 """Application settings loaded from environment variables."""
 
+import json
+from typing import Any
+
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
 
 
@@ -18,8 +22,22 @@ class Settings(BaseSettings):
     VT_RATE_LIMIT_RPM: int = 4
     VT_RATE_LIMIT_RPD: int = 500
 
-    # Allowed frontend origins (no wildcard)
-    CORS_ORIGINS: list[str] = ["http://localhost:3000"]
+    # Allowed frontend origins (comma-separated string or JSON list, no wildcard)
+    CORS_ORIGINS: list[str] | str = ["http://localhost:3000"]
+
+    @field_validator("CORS_ORIGINS", mode="after")
+    @classmethod
+    def parse_cors_origins(cls, value: Any) -> list[str]:
+        if isinstance(value, str):
+            trimmed = value.strip()
+            if trimmed.startswith("["):
+                parsed = json.loads(trimmed)
+                origins = [str(item).strip() for item in parsed]
+            else:
+                origins = [part.strip() for part in trimmed.split(",") if part.strip()]
+        else:
+            origins = [str(item).strip() for item in value]
+        return [o for o in origins if o and o != "*"]
 
     model_config = {"env_file": ".env", "extra": "ignore"}
 

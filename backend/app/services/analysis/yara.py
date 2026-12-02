@@ -1,4 +1,4 @@
-"""YARA rule scanning with timeout and fallback support."""
+"""YARA rule scanning with timeout and pure-Python fallback support."""
 
 import re
 from pathlib import Path
@@ -12,16 +12,14 @@ def parse_yara_rule_file(rule_path: Path) -> list[dict[str, Any]]:
     content = rule_path.read_text(encoding="utf-8", errors="replace")
     rules: list[dict[str, Any]] = []
 
-    # Find each rule block by locating 'rule <name>' and matching opening and closing braces
     rule_starts = list(
         re.finditer(r"rule\s+([a-zA-Z0-9_]+)\s*(?::\s*[a-zA-Z0-9_\s]+)?\s*\{", content)
     )
 
-    for _idx, match in enumerate(rule_starts):
+    for match in rule_starts:
         rule_name = match.group(1)
         start_brace = match.end() - 1
 
-        # Search for closing brace
         depth = 0
         in_string = False
         escape = False
@@ -44,9 +42,12 @@ def parse_yara_rule_file(rule_path: Path) -> list[dict[str, Any]]:
                         break
             escape = False
 
-        body = content[start_brace + 1:] if body_end == -1 else content[start_brace + 1:body_end]
+        body = (
+            content[start_brace + 1 :]
+            if body_end == -1
+            else content[start_brace + 1 : body_end]
+        )
 
-        # Extract metadata
         meta: dict[str, str] = {}
         meta_match = re.search(r"meta:\s*(.*?)(?:strings:|condition:|$)", body, re.DOTALL)
         if meta_match:
@@ -55,7 +56,6 @@ def parse_yara_rule_file(rule_path: Path) -> list[dict[str, Any]]:
                 if kv:
                     meta[kv.group(1)] = kv.group(2).rstrip('"\'')
 
-        # Extract strings
         rule_strings: list[tuple[str, bytes, bool]] = []
         strings_match = re.search(r"strings:\s*(.*?)(?:condition:|$)", body, re.DOTALL)
         if strings_match:
@@ -63,14 +63,10 @@ def parse_yara_rule_file(rule_path: Path) -> list[dict[str, Any]]:
                 sm = re.match(r'^\s*(\$[a-zA-Z0-9_]*)\s*=\s*"(.*?)"\s*(.*)$', line)
                 if sm:
                     var_name = sm.group(1)
-                    pattern_str = sm.group(2)
-                    # Convert double-escaped backslashes in YARA literal to single backslash
-                    pattern_bytes = pattern_str.replace("\\\\", "\\").encode("latin1")
-                    modifiers = sm.group(3).lower()
-                    nocase = "nocase" in modifiers
+                    pattern_bytes = sm.group(2).replace("\\\\", "\\").encode("latin1")
+                    nocase = "nocase" in sm.group(3).lower()
                     rule_strings.append((var_name, pattern_bytes, nocase))
 
-        # Extract condition
         condition_match = re.search(r"condition:\s*(.*?)$", body, re.DOTALL)
         condition_str = condition_match.group(1).strip() if condition_match else ""
 
@@ -88,44 +84,39 @@ def fallback_scan_file(file_path: Path) -> list[dict[str, Any]]:
     """Scan a file using pure-Python pattern matcher when yara-python is unavailable."""
     try:
         data = file_path.read_bytes()
-    except Exception:
+    except OSError:
         return []
 
     matches: list[dict[str, Any]] = []
-    rule_files = list(RULES_DIR.glob("*.yar")) + list(RULES_DIR.glob("*.yara"))
+    seen_rules: set[str] = set()
+    rule_files = sorted(list(RULES_DIR.glob("*.yar")) + list(RULES_DIR.glob("*.yara")))
 
     for rule_file in rule_files:
-        parsed_rules = parse_yara_rule_file(rule_file)
-        for r in parsed_rules:
-            matched_vars: list[str] = []
-            matched_string_values: list[str] = []
+        for r in parse_yara_rule_file(rule_file):
+            if r["name"] in seen_rules or not r["strings"]:
+                continue
 
+            matched_vars: list[str] = []
             for var_name, pattern_bytes, nocase in r["strings"]:
                 flags = re.IGNORECASE if nocase else 0
                 if re.search(re.escape(pattern_bytes), data, flags):
                     matched_vars.append(var_name)
-                    matched_string_values.append(pattern_bytes.decode("utf-8", errors="replace"))
 
-            is_match = False
             condition = r["condition"].lower()
-
-            if not r["strings"]:
-                continue
-
             if "uint16(0) == 0x5a4d" in condition and not data.startswith(b"MZ"):
                 continue
 
             all_matched = len(matched_vars) > 0 and len(matched_vars) == len(r["strings"])
-            if (
+            is_match = (
                 "$eicar" in matched_vars
                 or ("any of" in condition and len(matched_vars) >= 1)
                 or ("2 of" in condition and len(matched_vars) >= 2)
                 or all_matched
                 or (len(matched_vars) > 0 and " or " in condition)
-            ):
-                is_match = True
+            )
 
             if is_match:
+                seen_rules.add(r["name"])
                 severity = r["meta"].get("severity", "medium").lower()
                 if severity not in {"info", "low", "medium", "high", "critical"}:
                     severity = "medium"
@@ -134,8 +125,7 @@ def fallback_scan_file(file_path: Path) -> list[dict[str, Any]]:
                     "rule": r["name"],
                     "severity": severity,
                     "tags": [r["meta"].get("category", "malware")],
-                    "description": r["meta"].get("description", f"Matched YARA rule {r['name']}"),
-                    "matched_strings": matched_string_values[:5],
+                    "description": r["meta"].get("description", f"Matched rule {r['name']}"),
                 })
 
     return matches
@@ -143,7 +133,7 @@ def fallback_scan_file(file_path: Path) -> list[dict[str, Any]]:
 
 def scan_with_yara(file_path: Path, timeout: int = 15) -> list[dict[str, Any]]:
     """Scan a target file against compiled YARA rules with a timeout cap."""
-    rule_files = list(RULES_DIR.glob("*.yar")) + list(RULES_DIR.glob("*.yara"))
+    rule_files = sorted(list(RULES_DIR.glob("*.yar")) + list(RULES_DIR.glob("*.yara")))
     if not rule_files:
         return []
 
@@ -155,31 +145,24 @@ def scan_with_yara(file_path: Path, timeout: int = 15) -> list[dict[str, Any]]:
         raw_matches = rules.match(str(file_path), timeout=timeout)
 
         matches: list[dict[str, Any]] = []
+        seen_rules: set[str] = set()
         for m in raw_matches:
-            severity = m.meta.get("severity", "medium").lower()
+            if m.rule in seen_rules:
+                continue
+            seen_rules.add(m.rule)
+            severity = str(m.meta.get("severity", "medium")).lower()
             if severity not in {"info", "low", "medium", "high", "critical"}:
                 severity = "medium"
-
-            matched_strs = []
-            for item in m.strings:
-                if len(item) >= 3 and isinstance(item[2], bytes):
-                    matched_strs.append(item[2].decode("utf-8", errors="replace"))
-                else:
-                    matched_strs.append(str(item))
 
             matches.append({
                 "rule": m.rule,
                 "severity": severity,
                 "tags": list(m.tags) if m.tags else [m.meta.get("category", "malware")],
                 "description": m.meta.get("description", f"Matched rule {m.rule}"),
-                "matched_strings": matched_strs[:5],
             })
         return matches
 
     except ImportError:
         return fallback_scan_file(file_path)
     except Exception:
-        fallback = fallback_scan_file(file_path)
-        if fallback:
-            return fallback
-        return []
+        return fallback_scan_file(file_path)

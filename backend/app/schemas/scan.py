@@ -1,7 +1,131 @@
-"""Pydantic schemas for stateless Hind Imperium analysis responses."""
+"""Pydantic schemas for stateless Hind Imperium analysis payloads."""
+
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
+SeverityLevel = Literal["clean", "low", "medium", "high", "critical"]
+VerdictLabel = Literal[
+    "Clean",
+    "Low risk",
+    "Suspicious",
+    "Likely malicious",
+    "Malicious",
+]
+IntelStatus = Literal["ok", "not_found", "quota_reached", "unconfigured", "error"]
+
 
 class HashLookupRequest(BaseModel):
-    hash: str = Field(..., min_length=32, max_length=64)
+    hash: str = Field(..., min_length=1, max_length=128)
+
+
+class HashesSummary(BaseModel):
+    md5: str | None = None
+    sha1: str | None = None
+    sha256: str | None = None
+
+
+class FileMetadata(BaseModel):
+    filename: str | None = None
+    size: int | None = None
+    type: str | None = None
+    mime: str | None = None
+    extension_mismatch: bool = False
+
+
+class ScoreFactor(BaseModel):
+    label: str
+    points: int
+    max_points: int
+    reason: str
+
+
+class EntropySection(BaseModel):
+    name: str
+    entropy: float
+    size: int
+
+
+class EntropySummary(BaseModel):
+    overall: float = 0.0
+    sections: list[EntropySection] = Field(default_factory=list)
+
+
+class SuspiciousImport(BaseModel):
+    name: str
+    dll: str
+
+
+class PeSummary(BaseModel):
+    is_pe: bool = False
+    compile_time: str | None = None
+    sections: list[EntropySection] = Field(default_factory=list)
+    suspicious_imports: list[SuspiciousImport] = Field(default_factory=list)
+    total_imports: int = 0
+    anomalies: list[str] = Field(default_factory=list)
+    packer_hints: list[str] = Field(default_factory=list)
+
+
+class YaraMatch(BaseModel):
+    rule: str
+    severity: str = "medium"
+    tags: list[str] = Field(default_factory=list)
+    description: str = ""
+
+
+class IocSummary(BaseModel):
+    ips: list[str] = Field(default_factory=list)
+    domains: list[str] = Field(default_factory=list)
+    urls: list[str] = Field(default_factory=list)
+    emails: list[str] = Field(default_factory=list)
+    registry_keys: list[str] = Field(default_factory=list)
+    file_paths: list[str] = Field(default_factory=list)
+    counts: dict[str, int] = Field(default_factory=dict)
+    total: int = 0
+
+
+class TopEngine(BaseModel):
+    engine: str
+    result: str
+
+
+class VirusTotalIntel(BaseModel):
+    status: IntelStatus = "unconfigured"
+    message: str | None = None
+    malicious: int = 0
+    suspicious: int = 0
+    harmless: int = 0
+    undetected: int = 0
+    threat_label: str | None = None
+    top_engines: list[TopEngine] = Field(default_factory=list)
+    first_seen: str | None = None
+    last_analysis: str | None = None
+    cached: bool = False
+
+
+class MalwareBazaarIntel(BaseModel):
+    status: IntelStatus = "unconfigured"
+    message: str | None = None
+    signature: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    first_seen: str | None = None
+    file_type: str | None = None
+    delivery_method: str | None = None
+    cached: bool = False
+
+
+class AnalysisResult(BaseModel):
+    scan_type: Literal["file", "hash"]
+    score: int
+    verdict: VerdictLabel
+    severity: SeverityLevel
+    summary: str
+    factors: list[ScoreFactor] = Field(default_factory=list)
+    hashes: HashesSummary = Field(default_factory=HashesSummary)
+    file: FileMetadata = Field(default_factory=FileMetadata)
+    pe: PeSummary | None = None
+    entropy: EntropySummary | None = None
+    iocs: IocSummary = Field(default_factory=IocSummary)
+    yara: list[YaraMatch] = Field(default_factory=list)
+    virustotal: VirusTotalIntel = Field(default_factory=VirusTotalIntel)
+    malwarebazaar: MalwareBazaarIntel = Field(default_factory=MalwareBazaarIntel)
