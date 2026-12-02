@@ -3,11 +3,16 @@
 import * as React from "react"
 import {
   AlertTriangle,
+  ArrowRight,
   FileCode2,
+  Globe,
+  Hash,
   Info,
+  Link2,
   Loader2,
+  type LucideIcon,
+  Network,
   RefreshCw,
-  Search,
   Sparkles,
   UploadCloud,
   X,
@@ -21,12 +26,78 @@ import {
 
 const MAX_FILE_BYTES = 32 * 1024 * 1024
 
-const EXAMPLE_INDICATORS: Array<{ label: string; value: string }> = [
-  { label: "EICAR SHA256", value: EICAR_SHA256 },
-  { label: "example.com", value: "example.com" },
-  { label: "8.8.8.8", value: "8.8.8.8" },
-  { label: "https://example.com/", value: "https://example.com/" },
+export type InputTab = "file" | IndicatorType
+
+const TAB_ORDER: InputTab[] = ["file", "hash", "ip", "domain", "url"]
+
+interface TabMeta {
+  id: InputTab
+  label: string
+  shortDesc: string
+  icon: LucideIcon
+}
+
+const TAB_CONFIG: TabMeta[] = [
+  { id: "file", label: "File", shortDesc: "Static binary & YARA scan", icon: UploadCloud },
+  { id: "hash", label: "Hash", shortDesc: "MD5 / SHA1 / SHA256 lookup", icon: Hash },
+  { id: "ip", label: "IP", shortDesc: "Public IPv4 / IPv6 intel", icon: Network },
+  { id: "domain", label: "Domain", shortDesc: "Domain WHOIS, DNS & URLhaus", icon: Globe },
+  { id: "url", label: "URL", shortDesc: "URLhaus & VT reputation", icon: Link2 },
 ]
+
+interface IndicatorSectionConfig {
+  label: string
+  inputLabel: string
+  placeholder: string
+  submitText: string
+  emptyError: string
+  mismatchLabel: string
+  exampleLabel: string
+  exampleValue: string
+}
+
+const INDICATOR_SECTIONS: Record<IndicatorType, IndicatorSectionConfig> = {
+  hash: {
+    label: "Hash Digest",
+    inputLabel: "Cryptographic Hash Digest (MD5, SHA1, or SHA256 — lookup only, zero storage)",
+    placeholder: "Paste 32 / 40 / 64 hex digest (e.g. 275a021bbfb6...)",
+    submitText: "Analyze Hash",
+    emptyError: "Enter an MD5, SHA1, or SHA256 hash digest.",
+    mismatchLabel: "a valid MD5, SHA1, or SHA256 hash",
+    exampleLabel: "EICAR SHA256",
+    exampleValue: EICAR_SHA256,
+  },
+  ip: {
+    label: "IP Address",
+    inputLabel: "Public IPv4 or IPv6 Address (lookup only — private/local ranges blocked)",
+    placeholder: "Enter public IP (e.g. 8.8.8.8 or 2001:4860:4860::8888)...",
+    submitText: "Analyze IP",
+    emptyError: "Enter a public IPv4 or IPv6 address.",
+    mismatchLabel: "a valid public IPv4 or IPv6 address",
+    exampleLabel: "8.8.8.8",
+    exampleValue: "8.8.8.8",
+  },
+  domain: {
+    label: "Domain Name",
+    inputLabel: "Public Domain Name (punycode & defanged [.] supported — never queried directly)",
+    placeholder: "Enter domain (e.g. example.com or example[.]com)...",
+    submitText: "Analyze Domain",
+    emptyError: "Enter a public domain name (e.g. example.com).",
+    mismatchLabel: "a valid public domain name",
+    exampleLabel: "example.com",
+    exampleValue: "example.com",
+  },
+  url: {
+    label: "URL",
+    inputLabel: "Full HTTP / HTTPS URL (defanged hxxp[:]// supported — never fetched)",
+    placeholder: "Enter URL (e.g. https://example.com/ or hxxps[:]//example[.]com/)...",
+    submitText: "Analyze URL",
+    emptyError: "Enter a valid http:// or https:// URL.",
+    mismatchLabel: "a valid http:// or https:// URL",
+    exampleLabel: "https://example.com/",
+    exampleValue: "https://example.com/",
+  },
+}
 
 export interface InputErrorState {
   kind: "rate_limit" | "wakeup" | "network" | "validation" | "private_address"
@@ -35,9 +106,9 @@ export interface InputErrorState {
 }
 
 interface InputPanelProps {
-  activeTab: "search" | "file"
-  onTabChange: (tab: "search" | "file") => void
-  onSubmitIndicator: (value: string, detectedType?: IndicatorType | null) => void
+  activeTab: InputTab
+  onTabChange: (tab: InputTab) => void
+  onSubmitIndicator: (kind: IndicatorType, value: string) => void
   onSubmitFile: (file: File) => void
   onPrivateAddress: (message: string) => void
   isStreaming: boolean
@@ -59,36 +130,59 @@ export function InputPanel({
   onRetryLast,
   onClearError,
 }: InputPanelProps) {
-  const [searchValue, setSearchValue] = React.useState("")
+  const [inputs, setInputs] = React.useState<Record<IndicatorType, string>>({
+    hash: "",
+    ip: "",
+    domain: "",
+    url: "",
+  })
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null)
   const [localError, setLocalError] = React.useState<string | null>(null)
   const [isDragging, setIsDragging] = React.useState(false)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
-  const searchTabRef = React.useRef<HTMLButtonElement>(null)
-  const fileTabRef = React.useRef<HTMLButtonElement>(null)
+  const tabRefs = React.useRef<Partial<Record<InputTab, HTMLButtonElement | null>>>({})
+
+  const activeIndicatorType: IndicatorType | null =
+    activeTab === "file" ? null : activeTab
+  const activeValue = activeIndicatorType ? inputs[activeIndicatorType] : ""
 
   const classified = React.useMemo(
-    () => classifyIndicatorClient(searchValue),
-    [searchValue]
+    () => classifyIndicatorClient(activeValue),
+    [activeValue]
   )
   const isBlocked = isStreaming || rateLimitSecondsLeft > 0
 
-  const handleTabKeyDown = (e: React.KeyboardEvent, tab: "search" | "file") => {
-    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-      e.preventDefault()
-      const nextTab = tab === "search" ? "file" : "search"
-      onTabChange(nextTab)
-      if (nextTab === "search") searchTabRef.current?.focus()
-      else fileTabRef.current?.focus()
-    }
+  const switchTab = (nextTab: InputTab) => {
+    setLocalError(null)
+    onClearError()
+    onTabChange(nextTab)
   }
 
-  const handleSearchFormSubmit = (e: React.FormEvent) => {
+  const handleTabKeyDown = (e: React.KeyboardEvent, tab: InputTab) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return
     e.preventDefault()
+    const idx = TAB_ORDER.indexOf(tab)
+    const offset = e.key === "ArrowRight" ? 1 : -1
+    const nextTab = TAB_ORDER[(idx + offset + TAB_ORDER.length) % TAB_ORDER.length]
+    switchTab(nextTab)
+    tabRefs.current[nextTab]?.focus()
+  }
+
+  const handleTransferToDetectedSection = (targetTab: IndicatorType) => {
+    const val = activeValue.trim()
+    setInputs((prev) => ({ ...prev, [targetTab]: val }))
+    switchTab(targetTab)
+  }
+
+  const handleIndicatorSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!activeIndicatorType) return
     onClearError()
-    const trimmed = searchValue.trim()
+
+    const meta = INDICATOR_SECTIONS[activeIndicatorType]
+    const trimmed = activeValue.trim()
     if (!trimmed) {
-      setLocalError("Enter an MD5/SHA1/SHA256 hash, URL, domain, or public IP.")
+      setLocalError(meta.emptyError)
       return
     }
     if (classified.isPrivateOrReserved) {
@@ -99,24 +193,29 @@ export function InputPanel({
       )
       return
     }
-    if (!classified.type) {
+    if (classified.type && classified.type !== activeIndicatorType) {
       setLocalError(
-        classified.error ||
-          "Unrecognized indicator. Enter an MD5/SHA1/SHA256 hash, URL, domain, or public IP."
+        `Expected ${meta.mismatchLabel}, got ${classified.type.toUpperCase()}. Use the switch link below or open the ${classified.type.toUpperCase()} section.`
       )
       return
     }
+    if (!classified.type) {
+      setLocalError(
+        classified.error || `Invalid ${meta.label.toLowerCase()}. Expected ${meta.mismatchLabel}.`
+      )
+      return
+    }
+
     setLocalError(null)
-    onSubmitIndicator(trimmed, classified.type)
+    onSubmitIndicator(activeIndicatorType, trimmed)
   }
 
-  const handleTryExample = (value: string) => {
+  const handleTryExample = (kind: IndicatorType, value: string) => {
     onClearError()
     setLocalError(null)
-    setSearchValue(value)
-    onTabChange("search")
-    const cls = classifyIndicatorClient(value)
-    onSubmitIndicator(value, cls.type)
+    setInputs((prev) => ({ ...prev, [kind]: value }))
+    onTabChange(kind)
+    onSubmitIndicator(kind, value)
   }
 
   const validateAndStageFile = (candidate: File) => {
@@ -147,113 +246,103 @@ export function InputPanel({
     onSubmitFile(selectedFile)
   }
 
+  const activeMeta = activeIndicatorType ? INDICATOR_SECTIONS[activeIndicatorType] : null
+
   return (
     <section
-      aria-label="Threat analysis input"
+      aria-label="Threat analysis sections"
       className="glass-card rounded-2xl p-4 sm:p-6 space-y-4 print:hidden"
     >
-      {/* Tabs + Harmless Examples */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-cyan-500/15 pb-3">
-        <div role="tablist" aria-label="Analysis input mode" className="inline-flex rounded-xl bg-slate-900/90 p-1 border border-slate-800">
-          <button
-            ref={searchTabRef}
-            role="tab"
-            id="tab-search"
-            type="button"
-            aria-selected={activeTab === "search"}
-            aria-controls="panel-search"
-            tabIndex={activeTab === "search" ? 0 : -1}
-            onClick={() => {
-              setLocalError(null)
-              onTabChange("search")
-            }}
-            onKeyDown={(e) => handleTabKeyDown(e, "search")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
-              activeTab === "search"
-                ? "bg-cyan-500/20 text-cyan-200 border border-cyan-400/40"
-                : "text-slate-400 hover:text-slate-200 border border-transparent"
-            }`}
-          >
-            <Search className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Search</span>
-          </button>
-
-          <button
-            ref={fileTabRef}
-            role="tab"
-            id="tab-file"
-            type="button"
-            aria-selected={activeTab === "file"}
-            aria-controls="panel-file"
-            tabIndex={activeTab === "file" ? 0 : -1}
-            onClick={() => {
-              setLocalError(null)
-              onTabChange("file")
-            }}
-            onKeyDown={(e) => handleTabKeyDown(e, "file")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
-              activeTab === "file"
-                ? "bg-cyan-500/20 text-cyan-200 border border-cyan-400/40"
-                : "text-slate-400 hover:text-slate-200 border border-transparent"
-            }`}
-          >
-            <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>File</span>
-          </button>
+      {/* Dedicated Clickable Section Bar: File | Hash | IP | Domain | URL */}
+      <div className="flex flex-col gap-3 border-b border-cyan-500/15 pb-3 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          role="tablist"
+          aria-label="Analysis section"
+          className="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-800 bg-slate-900/90 p-1 sm:inline-flex sm:flex-wrap"
+        >
+          {TAB_CONFIG.map((tab) => {
+            const Icon = tab.icon
+            const isActive = activeTab === tab.id
+            return (
+              <button
+                key={tab.id}
+                ref={(el) => {
+                  tabRefs.current[tab.id] = el
+                }}
+                role="tab"
+                id={`tab-${tab.id}`}
+                type="button"
+                aria-selected={isActive}
+                aria-controls={`panel-${tab.id}`}
+                tabIndex={isActive ? 0 : -1}
+                onClick={() => switchTab(tab.id)}
+                onKeyDown={(e) => handleTabKeyDown(e, tab.id)}
+                title={tab.shortDesc}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                  isActive
+                    ? "border border-cyan-400/45 bg-cyan-500/20 text-cyan-200 shadow-[0_0_12px_rgba(34,211,238,0.12)]"
+                    : "border border-transparent text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{tab.label}</span>
+              </button>
+            )
+          })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-slate-400">
+        {activeIndicatorType && activeMeta ? (
+          <button
+            type="button"
+            disabled={isBlocked}
+            onClick={() => handleTryExample(activeIndicatorType, activeMeta.exampleValue)}
+            className="inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-1.5 font-mono text-[11px] text-cyan-300 transition-colors hover:border-cyan-400/50 hover:bg-cyan-500/10 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:self-auto"
+          >
             <Sparkles className="h-3 w-3 text-cyan-400" aria-hidden="true" />
-            <span>Examples:</span>
-          </span>
-          {EXAMPLE_INDICATORS.map((ex) => (
-            <button
-              key={ex.label}
-              type="button"
-              disabled={isBlocked}
-              onClick={() => handleTryExample(ex.value)}
-              className="rounded-lg border border-slate-700 bg-slate-900/70 px-2.5 py-1 font-mono text-[11px] text-cyan-300 transition-colors hover:border-cyan-400/50 hover:bg-cyan-500/10 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-            >
-              {ex.label}
-            </button>
-          ))}
-        </div>
+            <span>Try example: {activeMeta.exampleLabel}</span>
+          </button>
+        ) : (
+          <p className="font-mono text-[11px] text-slate-400">
+            Zero-storage local triage (PE, entropy, IOCs, YARA)
+          </p>
+        )}
       </div>
 
-      {/* Search Panel */}
-      {activeTab === "search" ? (
+      {/* Dedicated Indicator Section (Hash / IP / Domain / URL) */}
+      {activeIndicatorType && activeMeta ? (
         <form
-          id="panel-search"
+          id={`panel-${activeIndicatorType}`}
           role="tabpanel"
-          aria-labelledby="tab-search"
-          onSubmit={handleSearchFormSubmit}
+          aria-labelledby={`tab-${activeIndicatorType}`}
+          onSubmit={handleIndicatorSubmit}
           className="space-y-3"
         >
-          <label htmlFor="indicator-search-input" className="block text-xs font-medium text-slate-300">
-            Smart Indicator Search (Hash, URL, Domain, or IP — lookup only, zero storage or target connections)
+          <label
+            htmlFor={`input-${activeIndicatorType}`}
+            className="block text-xs font-medium text-slate-300"
+          >
+            {activeMeta.inputLabel}
           </label>
           <div className="flex flex-col gap-2.5 sm:flex-row">
             <div className="relative flex-1">
               <input
-                id="indicator-search-input"
+                id={`input-${activeIndicatorType}`}
                 type="text"
-                value={searchValue}
+                value={activeValue}
                 onChange={(e) => {
-                  setSearchValue(e.target.value)
+                  const nextVal = e.target.value
+                  setInputs((prev) => ({ ...prev, [activeIndicatorType]: nextVal }))
                   if (localError) setLocalError(null)
                   if (errorState) onClearError()
                 }}
-                placeholder="Paste SHA256/MD5/SHA1, https://example.com/, domain.com, or 8.8.8.8..."
+                placeholder={activeMeta.placeholder}
                 autoComplete="off"
                 spellCheck={false}
                 className="w-full rounded-xl border border-slate-700 bg-slate-950/90 px-3.5 py-2.5 pr-28 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/40"
               />
-              {classified.type && (
-                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-cyan-400/40 bg-cyan-500/15 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-cyan-200">
-                  {classified.type === "hash" && classified.subtype
-                    ? `${classified.type} · ${classified.subtype}`
-                    : classified.type}
+              {classified.type === activeIndicatorType && (
+                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-emerald-200">
+                  {classified.subtype ? classified.subtype : classified.type}
                 </span>
               )}
             </div>
@@ -271,20 +360,38 @@ export function InputPanel({
               ) : rateLimitSecondsLeft > 0 ? (
                 <span>Wait {rateLimitSecondsLeft}s</span>
               ) : (
-                <span>Analyze</span>
+                <span>{activeMeta.submitText}</span>
               )}
             </button>
           </div>
 
-          {classified.wasCleaned && !classified.isPrivateOrReserved && !classified.error && (
-            <p className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-cyan-300/90">
-              <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Cleaned input:</span>
-              <code className="rounded bg-slate-900 px-1.5 py-0.5 text-slate-200">
-                {classified.cleaned}
-              </code>
-            </p>
+          {classified.type && classified.type !== activeIndicatorType && (
+            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-amber-200">
+              <Info className="h-3.5 w-3.5 shrink-0 text-amber-300" aria-hidden="true" />
+              <span>Detected a {classified.type.toUpperCase()} indicator.</span>
+              <button
+                type="button"
+                onClick={() => handleTransferToDetectedSection(classified.type as IndicatorType)}
+                className="inline-flex items-center gap-1 rounded border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-200 hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              >
+                <span>Switch to {classified.type.toUpperCase()} section</span>
+                <ArrowRight className="h-3 w-3" aria-hidden="true" />
+              </button>
+            </div>
           )}
+
+          {classified.wasCleaned &&
+            classified.type === activeIndicatorType &&
+            !classified.isPrivateOrReserved &&
+            !classified.error && (
+              <p className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-cyan-300/90">
+                <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Cleaned input:</span>
+                <code className="rounded bg-slate-900 px-1.5 py-0.5 text-slate-200">
+                  {classified.cleaned}
+                </code>
+              </p>
+            )}
         </form>
       ) : (
         /* File Panel */

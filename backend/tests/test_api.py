@@ -310,3 +310,47 @@ def test_analyze_indicator_url_domain_ip_and_no_outbound_to_targets(
     assert "bad-host.example" not in seen_http_hosts
     assert "clean-domain.example" not in seen_http_hosts
     assert "8.8.8.8" not in seen_http_hosts
+
+
+def test_dedicated_per_type_endpoints(client: TestClient, monkeypatch):
+    ip_rate_limiter.reset()
+    intel_cache.clear()
+
+    async def fake_vt_hash(h: str, **kwargs):
+        return {"status": "not_found"}
+
+    async def fake_mb_hash(h: str, **kwargs):
+        return {"status": "not_found"}
+
+    async def fake_vt_ind(kind: str, val: str, **kwargs):
+        return {"status": "not_found"}
+
+    async def fake_uh_ind(kind: str, val: str, **kwargs):
+        return {"status": "not_found", "listed": False}
+
+    monkeypatch.setattr("app.services.pipeline.vt_lookup", fake_vt_hash)
+    monkeypatch.setattr("app.services.pipeline.mb_lookup", fake_mb_hash)
+    monkeypatch.setattr("app.services.pipeline.vt_indicator_lookup", fake_vt_ind)
+    monkeypatch.setattr("app.services.pipeline.uh_lookup", fake_uh_ind)
+
+    cases = [
+        ("/api/v1/analyze/hash", "44d88612fea8a8f36de82e1278abb02f", "hash", "example.com"),
+        ("/api/v1/analyze/ip", "8.8.8.8", "ip", "example.com"),
+        ("/api/v1/analyze/domain", "example.com", "domain", "8.8.8.8"),
+        ("/api/v1/analyze/url", "https://example.com/", "url", "example.com"),
+    ]
+    for endpoint, valid_val, expected_kind, wrong_val in cases:
+        ok_res = client.post(endpoint, json={"value": valid_val})
+        assert ok_res.status_code == 200
+        result = _parse_ndjson(ok_res.text)[-1]["data"]
+        assert result["indicator_type"] == expected_kind
+
+        bad_res = client.post(endpoint, json={"value": wrong_val})
+        assert bad_res.status_code == 400
+
+    # Unified /indicator honors optional expected_type too
+    mismatch = client.post(
+        "/api/v1/analyze/indicator",
+        json={"value": "example.com", "expected_type": "ip"},
+    )
+    assert mismatch.status_code == 400

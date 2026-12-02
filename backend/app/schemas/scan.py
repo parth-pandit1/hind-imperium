@@ -20,6 +20,7 @@ IndicatorKind = Literal["file", "hash", "url", "domain", "ip"]
 
 class IndicatorLookupRequest(BaseModel):
     value: str = Field(..., min_length=1, max_length=4096)
+    expected_type: Literal["hash", "url", "domain", "ip"] | None = None
 
 
 class HashesSummary(BaseModel):

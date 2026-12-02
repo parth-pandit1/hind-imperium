@@ -14,6 +14,7 @@ from app.core.config import settings
 from app.core.rate_limiting import ip_rate_limiter
 from app.schemas.scan import IndicatorLookupRequest
 from app.services.analysis.classifier import (
+    IndicatorType,
     IndicatorValidationError,
     PrivateIndicatorError,
     classify_indicator,
@@ -55,15 +56,15 @@ async def _private_address_stream(message: str) -> AsyncIterator[str]:
     ) + "\n"
 
 
-@router.post("/analyze/indicator")
-async def analyze_indicator(
+def _handle_indicator_request(
     request: Request,
-    payload: IndicatorLookupRequest,
+    value: str,
+    expected_type: IndicatorType | None = None,
 ) -> StreamingResponse:
-    """Validate/classify indicator (hash/URL/domain/IP) and stream stateless NDJSON."""
+    """Enforce IP quota, classify indicator (with optional type lock), and stream NDJSON."""
     _enforce_ip_limit(request, "indicator", limit=20)
     try:
-        classified = classify_indicator(payload.value)
+        classified = classify_indicator(value, expected_type=expected_type)
     except PrivateIndicatorError as exc:
         return StreamingResponse(
             _private_address_stream(str(exc)),
@@ -81,6 +82,51 @@ async def analyze_indicator(
         media_type="application/x-ndjson",
         headers=STREAM_HEADERS,
     )
+
+
+@router.post("/analyze/indicator")
+async def analyze_indicator(
+    request: Request,
+    payload: IndicatorLookupRequest,
+) -> StreamingResponse:
+    """Validate/classify indicator (hash/URL/domain/IP) and stream stateless NDJSON."""
+    return _handle_indicator_request(request, payload.value, expected_type=payload.expected_type)
+
+
+@router.post("/analyze/hash")
+async def analyze_hash(
+    request: Request,
+    payload: IndicatorLookupRequest,
+) -> StreamingResponse:
+    """Validate an MD5/SHA1/SHA256 hash and stream stateless NDJSON."""
+    return _handle_indicator_request(request, payload.value, expected_type="hash")
+
+
+@router.post("/analyze/ip")
+async def analyze_ip(
+    request: Request,
+    payload: IndicatorLookupRequest,
+) -> StreamingResponse:
+    """Validate a public IPv4/IPv6 address and stream stateless NDJSON."""
+    return _handle_indicator_request(request, payload.value, expected_type="ip")
+
+
+@router.post("/analyze/domain")
+async def analyze_domain(
+    request: Request,
+    payload: IndicatorLookupRequest,
+) -> StreamingResponse:
+    """Validate a public domain name and stream stateless NDJSON."""
+    return _handle_indicator_request(request, payload.value, expected_type="domain")
+
+
+@router.post("/analyze/url")
+async def analyze_url(
+    request: Request,
+    payload: IndicatorLookupRequest,
+) -> StreamingResponse:
+    """Validate an http:// or https:// URL and stream stateless NDJSON."""
+    return _handle_indicator_request(request, payload.value, expected_type="url")
 
 
 @router.post("/analyze/file")

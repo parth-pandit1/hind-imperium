@@ -1,5 +1,10 @@
 import { describe, it, expect, vi } from "vitest"
-import { ApiRequestError, consumeNdjsonStream, streamAnalyzeIndicator } from "../lib/api"
+import {
+  ApiRequestError,
+  consumeNdjsonStream,
+  streamAnalyzeByType,
+  streamAnalyzeIndicator,
+} from "../lib/api"
 import { StreamEvent } from "../lib/types"
 
 describe("consumeNdjsonStream", () => {
@@ -82,6 +87,32 @@ describe("consumeNdjsonStream", () => {
       const apiErr = err as ApiRequestError
       expect(apiErr.status).toBe(429)
       expect(apiErr.retryAfter).toBe(42)
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it("routes each section (hash/ip/domain/url) to its dedicated endpoint", async () => {
+    const calledUrls: string[] = []
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      calledUrls.push(String(input))
+      return new Response('{"type":"stage","name":"scoring","status":"done","ms":1}\n', {
+        status: 200,
+      })
+    })
+
+    try {
+      await streamAnalyzeByType("hash", "44d88612fea8a8f36de82e1278abb02f", () => {})
+      await streamAnalyzeByType("ip", "8.8.8.8", () => {})
+      await streamAnalyzeByType("domain", "example.com", () => {})
+      await streamAnalyzeByType("url", "https://example.com/", () => {})
+
+      expect(calledUrls).toEqual([
+        "http://localhost:8000/api/v1/analyze/hash",
+        "http://localhost:8000/api/v1/analyze/ip",
+        "http://localhost:8000/api/v1/analyze/domain",
+        "http://localhost:8000/api/v1/analyze/url",
+      ])
     } finally {
       fetchSpy.mockRestore()
     }

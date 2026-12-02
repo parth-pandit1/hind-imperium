@@ -10,18 +10,19 @@ Hind Imperium is an instant, zero-persistence malware triage workspace built wit
 Browser (Next.js 14 on Vercel)
    │
    ├─► POST /api/v1/analyze/file       ──┐
-   ├─► POST /api/v1/analyze/indicator  ──┼─► FastAPI Single-Worker Stream (Render)
-   └─► GET  /health                    ──┘      │
-                                                ├── Static Engine (hashes, filetype, pefile, entropy, YARA, IOCs)
-                                                ├── Classifier (hash, URL, domain, IP + defanged refanging + SSRF guard)
-                                                ├── Threat Intel (VirusTotal v3, MalwareBazaar, URLhaus)
+   ├─► POST /api/v1/analyze/hash       ──┤
+   ├─► POST /api/v1/analyze/ip         ──┼─► FastAPI Single-Worker Stream (Render)
+   ├─► POST /api/v1/analyze/domain     ──┤      │
+   ├─► POST /api/v1/analyze/url        ──┤      ├── Static Engine (hashes, filetype, pefile, entropy, YARA, IOCs)
+   ├─► POST /api/v1/analyze/indicator  ──┤      ├── Classifier (hash, URL, domain, IP + defanged refanging + SSRF guard)
+   └─► GET  /health                    ──┘      ├── Threat Intel (VirusTotal v3, MalwareBazaar, URLhaus)
                                                 ├── 24h In-Memory TTL Cache + 4/min & 500/day VT Quota Limiter
                                                 └── NDJSON StreamingResponse (real-time stage & partial events)
 ```
 
 ## Supported Inputs & Capabilities
 
-- **Smart Search (`/api/v1/analyze/indicator`)**: Accepts MD5/SHA1/SHA256 hashes, `http://`/`https://` URLs, public domains (including punycode), and public IPv4/IPv6 addresses. Defanged IOCs (`hxxp[:]//evil[.]com`) are automatically cleaned. Private, loopback, link-local, carrier-grade NAT, and `.local`/internal addresses return a clean notice without external queries.
+- **Dedicated Sections (`/api/v1/analyze/{file,hash,ip,domain,url}` + unified `/indicator`)**: Users can click directly between **File**, **Hash** (MD5/SHA1/SHA256), **IP** (IPv4/IPv6), **Domain** (punycode supported), and **URL** (`http://`/`https://`), with type-strict backend validation plus defanged IOC cleaning (`hxxp[:]//evil[.]com`). Private, loopback, link-local, carrier-grade NAT, and `.local`/internal addresses return a clean notice without external queries.
 - **File Triage (`/api/v1/analyze/file`)**: Up to 32 MB static inspection (hashes, magic byte mismatch check, PE headers/anomalies/suspicious imports, Shannon entropy per section, regex IOC extraction, local YARA matching).
 
 ## Privacy, Safety & Fair-Use Guarantees

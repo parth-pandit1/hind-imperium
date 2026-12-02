@@ -140,8 +140,16 @@ def _validate_public_domain(raw_host: str, *, in_url: bool = False) -> str:
     return ascii_host
 
 
-def classify_indicator(raw_value: str) -> ClassifiedIndicator:
-    """Validate, refang, and classify input as hash, ip, url, or domain."""
+TYPE_DESCRIPTIONS: dict[IndicatorType, str] = {
+    "hash": "a valid MD5, SHA1, or SHA256 hash",
+    "ip": "a valid public IPv4 or IPv6 address",
+    "domain": "a valid public domain name",
+    "url": "a valid http:// or https:// URL",
+}
+
+
+def _classify_auto(raw_value: str) -> ClassifiedIndicator:
+    """Validate, refang, and auto-classify input as hash, ip, url, or domain."""
     if not isinstance(raw_value, str) or not raw_value.strip():
         raise IndicatorValidationError("Indicator input cannot be empty.")
 
@@ -207,7 +215,7 @@ def classify_indicator(raw_value: str) -> ClassifiedIndicator:
             indicator_type="url",
         )
 
-    # Reject malformed URL-like strings with non-scheme paths/colons unless IPv6
+    # 3. IP (IPv4 / IPv6)
     ip_obj = _try_parse_ip(cleaned)
     if ip_obj is not None:
         if _is_non_public_ip(ip_obj):
@@ -222,7 +230,7 @@ def classify_indicator(raw_value: str) -> ClassifiedIndicator:
             subtype="ipv6" if isinstance(ip_obj, ipaddress.IPv6Address) else "ipv4",
         )
 
-    # 3. Domain (hostname with public TLD, punycode allowed)
+    # 4. Domain (hostname with public TLD, punycode allowed)
     if "/" in cleaned or ":" in cleaned or "?" in cleaned or "#" in cleaned or "@" in cleaned:
         raise IndicatorValidationError(
             "Invalid indicator. Include http:// or https:// for full URLs."
@@ -235,3 +243,35 @@ def classify_indicator(raw_value: str) -> ClassifiedIndicator:
         was_cleaned=was_cleaned,
         indicator_type="domain",
     )
+
+
+def classify_indicator(
+    raw_value: str,
+    expected_type: IndicatorType | None = None,
+) -> ClassifiedIndicator:
+    """Validate, refang, and classify input, optionally enforcing expected_type."""
+    if not isinstance(raw_value, str) or not raw_value.strip():
+        raise IndicatorValidationError("Indicator input cannot be empty.")
+    if len(raw_value.strip()) > MAX_INDICATOR_LENGTH:
+        raise IndicatorValidationError(
+            f"Indicator exceeds maximum length of {MAX_INDICATOR_LENGTH} characters."
+        )
+
+    try:
+        result = _classify_auto(raw_value)
+    except PrivateIndicatorError:
+        raise
+    except IndicatorValidationError as exc:
+        if expected_type is not None and expected_type != "domain":
+            raise IndicatorValidationError(
+                f"Invalid {expected_type} input. Expected {TYPE_DESCRIPTIONS[expected_type]}."
+            ) from exc
+        raise
+
+    if expected_type is not None and result.indicator_type != expected_type:
+        raise IndicatorValidationError(
+            f"Expected {TYPE_DESCRIPTIONS[expected_type]}, "
+            f"got {result.indicator_type}. Switch to the {result.indicator_type.upper()} section."
+        )
+
+    return result

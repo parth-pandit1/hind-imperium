@@ -4,13 +4,13 @@ import * as React from "react"
 import { Dashboard } from "@/components/Dashboard"
 import { Footer } from "@/components/Footer"
 import { Header } from "@/components/Header"
-import { InputErrorState, InputPanel } from "@/components/InputPanel"
+import { InputErrorState, InputPanel, InputTab } from "@/components/InputPanel"
 import { StageStepper } from "@/components/StageStepper"
 import {
   ApiRequestError,
   checkBackendHealth,
+  streamAnalyzeByType,
   streamAnalyzeFile,
-  streamAnalyzeIndicator,
 } from "@/lib/api"
 import {
   EntropySummary,
@@ -44,11 +44,11 @@ function initialStages(isNetworkIndicator = false): StageState[] {
 }
 
 type LastSubmission =
-  | { type: "indicator"; value: string; detectedType?: IndicatorType | null }
+  | { type: IndicatorType; value: string }
   | { type: "file"; file: File }
 
 export default function HomePage() {
-  const [activeTab, setActiveTab] = React.useState<"search" | "file">("search")
+  const [activeTab, setActiveTab] = React.useState<InputTab>("file")
   const [stages, setStages] = React.useState<StageState[]>(() => initialStages(false))
   const [streamState, setStreamState] = React.useState<PartialStreamState | null>(null)
   const [isStreaming, setIsStreaming] = React.useState(false)
@@ -158,10 +158,7 @@ export default function HomePage() {
       abortRef.current = controller
       lastSubmissionRef.current = submission
 
-      const initialType: PartialStreamState["scanType"] =
-        submission.type === "file"
-          ? "file"
-          : submission.detectedType ?? "hash"
+      const initialType: PartialStreamState["scanType"] = submission.type
       const isNetwork =
         initialType === "url" || initialType === "domain" || initialType === "ip"
 
@@ -171,10 +168,15 @@ export default function HomePage() {
       setIsStreaming(true)
 
       try {
-        if (submission.type === "indicator") {
-          await streamAnalyzeIndicator(submission.value, applyStreamEvent, controller.signal)
-        } else {
+        if (submission.type === "file") {
           await streamAnalyzeFile(submission.file, applyStreamEvent, controller.signal)
+        } else {
+          await streamAnalyzeByType(
+            submission.type,
+            submission.value,
+            applyStreamEvent,
+            controller.signal
+          )
         }
         setIsStreaming(false)
       } catch (err) {
@@ -250,9 +252,7 @@ export default function HomePage() {
         <InputPanel
           activeTab={activeTab}
           onTabChange={setActiveTab}
-          onSubmitIndicator={(value, detectedType) =>
-            runAnalysis({ type: "indicator", value, detectedType })
-          }
+          onSubmitIndicator={(kind, value) => runAnalysis({ type: kind, value })}
           onSubmitFile={(file) => runAnalysis({ type: "file", file })}
           onPrivateAddress={(message) => {
             setStreamState(null)

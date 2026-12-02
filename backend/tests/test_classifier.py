@@ -115,3 +115,25 @@ def test_classifier_makes_zero_outbound_or_dns_calls(monkeypatch):
     assert classify_indicator("https://example.com/test").indicator_type == "url"
     assert classify_indicator("8.8.8.8").indicator_type == "ip"
     assert classify_indicator("example.org").indicator_type == "domain"
+
+
+def test_expected_type_validation():
+    assert classify_indicator("8.8.8.8", expected_type="ip").indicator_type == "ip"
+    assert classify_indicator("example.com", expected_type="domain").indicator_type == "domain"
+    assert (
+        classify_indicator("https://example.com/", expected_type="url").indicator_type == "url"
+    )
+    hash_res = classify_indicator("44d88612fea8a8f36de82e1278abb02f", expected_type="hash")
+    assert hash_res.subtype == "md5"
+
+    with pytest.raises(IndicatorValidationError, match="Switch to the DOMAIN section"):
+        classify_indicator("example.com", expected_type="ip")
+
+    with pytest.raises(IndicatorValidationError, match="Switch to the IP section"):
+        classify_indicator("8.8.8.8", expected_type="domain")
+
+    with pytest.raises(IndicatorValidationError, match="Invalid hash input"):
+        classify_indicator("not_a_hash", expected_type="hash")
+
+    with pytest.raises(PrivateIndicatorError):
+        classify_indicator("127.0.0.1", expected_type="ip")
