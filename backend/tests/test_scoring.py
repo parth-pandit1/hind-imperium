@@ -153,3 +153,107 @@ def test_file_mode_scoring_unchanged_and_capped():
     assert result["score"] == 100
     assert result["verdict"] == "Malicious"
     assert result["severity"] == "critical"
+
+
+def test_indicator_mode_clean_url_domain_ip():
+    for kind in ("url", "domain", "ip"):
+        res = calculate_threat_score({
+            "scan_type": kind,
+            "virustotal": {
+                "status": "ok",
+                "malicious": 0,
+                "suspicious": 0,
+                "harmless": 80,
+                "undetected": 10,
+                "reputation": 15,
+            },
+            "urlhaus": {"status": "not_found", "listed": False},
+        })
+        assert res["score"] == 0
+        assert res["verdict"] == "Clean"
+        assert res["severity"] == "clean"
+        assert "no known malicious reports" in res["summary"].lower()
+        assert "not proof of safety" in res["summary"].lower()
+
+
+def test_indicator_mode_vt_urlhaus_reputation_and_consensus():
+    vt_only = calculate_threat_score({
+        "scan_type": "domain",
+        "virustotal": {
+            "status": "ok",
+            "malicious": 20,
+            "suspicious": 1,
+            "harmless": 50,
+            "undetected": 19,
+            "reputation": 0,
+        },
+        "urlhaus": {"status": "not_found", "listed": False},
+    })
+    assert 35 <= vt_only["score"] <= 55
+    assert vt_only["verdict"] in {"Low risk", "Suspicious"}
+
+    uh_offline = calculate_threat_score({
+        "scan_type": "url",
+        "virustotal": {"status": "not_found"},
+        "urlhaus": {"status": "ok", "listed": True, "url_status": "offline", "threat": "emotet"},
+    })
+    assert uh_offline["score"] == 30
+    assert uh_offline["verdict"] == "Low risk"
+
+    uh_online_neg_rep = calculate_threat_score({
+        "scan_type": "ip",
+        "virustotal": {
+            "status": "ok",
+            "malicious": 0,
+            "suspicious": 0,
+            "harmless": 70,
+            "undetected": 20,
+            "reputation": -100,
+        },
+        "urlhaus": {"status": "ok", "listed": True, "url_status": "online", "threat": "c2"},
+    })
+    assert uh_online_neg_rep["score"] == 45  # 30 + 5 + 10
+    assert uh_online_neg_rep["verdict"] == "Suspicious"
+
+    # Cross-source rule: URLhaus-listed + VT-flagged must land in Malicious (80+)
+    consensus = calculate_threat_score({
+        "scan_type": "url",
+        "virustotal": {
+            "status": "ok",
+            "malicious": 2,
+            "suspicious": 0,
+            "harmless": 70,
+            "undetected": 18,
+            "reputation": -5,
+        },
+        "urlhaus": {
+            "status": "ok",
+            "listed": True,
+            "url_status": "offline",
+            "threat": "malware_download",
+        },
+    })
+    assert consensus["score"] >= 80
+    assert consensus["verdict"] == "Malicious"
+    assert consensus["severity"] == "critical"
+
+    # Full stack caps at 100
+    maxed = calculate_threat_score({
+        "scan_type": "url",
+        "virustotal": {
+            "status": "ok",
+            "malicious": 50,
+            "suspicious": 0,
+            "harmless": 10,
+            "undetected": 30,
+            "reputation": -250,
+        },
+        "urlhaus": {
+            "status": "ok",
+            "listed": True,
+            "url_status": "online",
+            "threat": "malware_download",
+        },
+    })
+    assert maxed["score"] == 100
+    assert maxed["verdict"] == "Malicious"

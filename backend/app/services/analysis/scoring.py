@@ -14,6 +14,12 @@ Hash Mode Weights (max 100):
   - Cross-Source Malware Consensus: guarantees 80+ (Malicious) when MalwareBazaar hit
     and >= 30% VirusTotal detections both match.
 
+URL / Domain / IP Mode Weights (max 100):
+  - VirusTotal Detections: up to 55 points
+  - URLhaus Listing: +30 points (+5 extra when url_status is "online")
+  - Negative VirusTotal Reputation: up to 10 points
+  - Cross-Source Consensus: guarantees 80+ (Malicious) when URLhaus listed + VT flagged.
+
 File Mode Weights (unchanged):
   - VirusTotal (max 40), MalwareBazaar (+25), YARA (max 80), PE (max 35),
     Entropy (max 25), File Type Mismatch (+10), Extracted IOCs (max 15).
@@ -42,9 +48,22 @@ def _build_summary(
     factors: list[dict[str, Any]],
     vt: dict[str, Any],
     mb: dict[str, Any],
+    uh: dict[str, Any] | None = None,
 ) -> str:
-    subject = "submitted file" if scan_type == "file" else "queried hash"
+    subject_map = {
+        "file": "submitted file",
+        "hash": "queried hash",
+        "url": "queried URL",
+        "domain": "queried domain",
+        "ip": "queried IP address",
+    }
+    subject = subject_map.get(scan_type, "submitted indicator")
     if score == 0:
+        if scan_type in {"url", "domain", "ip"}:
+            return (
+                f"The {subject} scored 0/100 ({verdict}) with no known malicious reports in "
+                "VirusTotal or URLhaus. Absence of prior public reports is not proof of safety."
+            )
         if vt.get("status") == "not_found" and mb.get("status") == "not_found":
             return (
                 f"The {subject} scored 0/100 ({verdict}) with no matches in VirusTotal or "
@@ -57,7 +76,9 @@ def _build_summary(
 
     top_reasons = "; ".join(f["reason"] for f in factors[:2])
     family_note = ""
-    if mb.get("status") == "ok" and mb.get("signature"):
+    if uh and uh.get("listed") and uh.get("threat"):
+        family_note = f" URLhaus classification: {uh['threat']}."
+    elif mb.get("status") == "ok" and mb.get("signature"):
         family_note = f" MalwareBazaar family: {mb['signature']}."
     elif vt.get("status") == "ok" and vt.get("threat_label"):
         family_note = f" VirusTotal threat classification: {vt['threat_label']}."
@@ -144,6 +165,104 @@ def _score_hash_mode(vt: dict[str, Any], mb: dict[str, Any]) -> tuple[int, list[
             "max_points": 15,
             "reason": (
                 f"MalwareBazaar family{sig_label} corroborated by {vt_ratio:.0%} VT detections"
+            ),
+        })
+        subtotal += consensus_bonus
+
+    return min(100, subtotal), factors
+
+
+def _score_indicator_mode(
+    vt: dict[str, Any], uh: dict[str, Any]
+) -> tuple[int, list[dict[str, Any]]]:
+    """Dedicated weighting for URL, domain, and IP lookups using VirusTotal + URLhaus."""
+    factors: list[dict[str, Any]] = []
+    vt_points = 0
+    vt_malicious = 0
+
+    if vt.get("status") == "ok":
+        malicious = int(vt.get("malicious", 0))
+        suspicious = int(vt.get("suspicious", 0))
+        harmless = int(vt.get("harmless", 0))
+        undetected = int(vt.get("undetected", 0))
+        total_engines = malicious + suspicious + harmless + undetected
+        vt_malicious = malicious
+
+        if total_engines > 0 and malicious > 0:
+            vt_ratio = malicious / total_engines
+            scaled = round(vt_ratio * 110)
+            if vt_ratio >= 0.25 or malicious >= 15:
+                floor = 35
+            elif malicious >= 5:
+                floor = 22
+            elif malicious >= 2:
+                floor = 15
+            else:
+                floor = 8
+            vt_points = min(55, max(floor, scaled))
+            factors.append({
+                "label": "VirusTotal Detections",
+                "points": vt_points,
+                "max_points": 55,
+                "reason": (
+                    f"{malicious}/{total_engines} vendors ({vt_ratio:.0%}) flagged malicious"
+                    + (f", {suspicious} suspicious" if suspicious else "")
+                ),
+            })
+        elif total_engines > 0 and suspicious > 0:
+            vt_points = min(15, max(3, suspicious * 2))
+            factors.append({
+                "label": "VirusTotal Detections",
+                "points": vt_points,
+                "max_points": 55,
+                "reason": f"{suspicious}/{total_engines} vendors marked suspicious",
+            })
+
+    uh_points = 0
+    uh_online_points = 0
+    uh_listed = bool(uh.get("status") == "ok" and uh.get("listed"))
+    if uh_listed:
+        uh_points = 30
+        threat = uh.get("threat")
+        factors.append({
+            "label": "URLhaus Listing",
+            "points": uh_points,
+            "max_points": 30,
+            "reason": (
+                f"Listed on abuse.ch URLhaus ({threat})"
+                if threat
+                else "Listed on abuse.ch URLhaus"
+            ),
+        })
+        if str(uh.get("url_status") or "").lower() == "online":
+            uh_online_points = 5
+            factors.append({
+                "label": "URLhaus Active Status",
+                "points": uh_online_points,
+                "max_points": 5,
+                "reason": "URLhaus reports this threat is currently online",
+            })
+
+    rep_points = 0
+    rep = vt.get("reputation")
+    if vt.get("status") == "ok" and isinstance(rep, int) and rep < 0:
+        rep_points = min(10, max(2, round(abs(rep) / 10)))
+        factors.append({
+            "label": "VirusTotal Reputation",
+            "points": rep_points,
+            "max_points": 10,
+            "reason": f"Negative VirusTotal community reputation ({rep})",
+        })
+
+    subtotal = vt_points + uh_points + uh_online_points + rep_points
+    if uh_listed and vt_malicious >= 1 and subtotal < 80:
+        consensus_bonus = 80 - subtotal
+        factors.append({
+            "label": "Cross-Source Consensus",
+            "points": consensus_bonus,
+            "max_points": max(15, consensus_bonus),
+            "reason": (
+                f"URLhaus listing corroborated by {vt_malicious} VirusTotal vendor detection(s)"
             ),
         })
         subtotal += consensus_bonus
@@ -325,14 +444,17 @@ def calculate_threat_score(analysis: dict[str, Any]) -> dict[str, Any]:
     scan_type = str(analysis.get("scan_type", "file"))
     vt = analysis.get("virustotal") or {}
     mb = analysis.get("malwarebazaar") or {}
+    uh = analysis.get("urlhaus") or {}
 
     if scan_type == "hash":
         total_score, factors = _score_hash_mode(vt, mb)
+    elif scan_type in {"url", "domain", "ip"}:
+        total_score, factors = _score_indicator_mode(vt, uh)
     else:
         total_score, factors = _score_file_mode(analysis)
 
     verdict, severity = verdict_for_score(total_score)
-    summary = _build_summary(scan_type, total_score, verdict, factors, vt, mb)
+    summary = _build_summary(scan_type, total_score, verdict, factors, vt, mb, uh)
 
     return {
         "score": total_score,
