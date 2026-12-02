@@ -14,6 +14,7 @@ export type StageName =
   | "iocs"
   | "yara"
   | "malwarebazaar"
+  | "urlhaus"
   | "virustotal"
   | "scoring"
 
@@ -102,6 +103,25 @@ export interface SandboxVerdict {
   category: string
 }
 
+export interface DnsRecord {
+  type: string
+  value: string
+  ttl?: number | null
+}
+
+export interface IndicatorDetails {
+  final_url?: string | null
+  title?: string | null
+  http_status?: number | null
+  registrar?: string | null
+  creation_date?: string | null
+  dns_records?: DnsRecord[]
+  asn?: number | null
+  as_owner?: string | null
+  country?: string | null
+  network?: string | null
+}
+
 export interface VirusTotalIntel {
   status: IntelStatus
   message?: string | null
@@ -109,6 +129,7 @@ export interface VirusTotalIntel {
   suspicious?: number
   harmless?: number
   undetected?: number
+  reputation?: number | null
   threat_label?: string | null
   top_engines?: TopEngine[]
   behavior_tags?: string[]
@@ -116,6 +137,7 @@ export interface VirusTotalIntel {
   sandbox_verdicts?: SandboxVerdict[]
   crowdsourced_yara?: string[]
   vt_link?: string | null
+  details?: IndicatorDetails
   first_seen?: string | null
   last_analysis?: string | null
   cached?: boolean
@@ -129,6 +151,21 @@ export interface MalwareBazaarIntel {
   first_seen?: string | null
   file_type?: string | null
   delivery_method?: string | null
+  cached?: boolean
+}
+
+export interface UrlhausIntel {
+  status: IntelStatus
+  listed: boolean
+  message?: string | null
+  url_status?: string | null
+  threat?: string | null
+  tags?: string[]
+  date_added?: string | null
+  url_count?: number
+  payload_count?: number
+  blacklists?: Record<string, string>
+  urlhaus_link?: string | null
   cached?: boolean
 }
 
@@ -151,10 +188,13 @@ export interface AnalysisResult {
   yara: YaraMatch[]
   virustotal: VirusTotalIntel
   malwarebazaar: MalwareBazaarIntel
+  urlhaus?: UrlhausIntel
 }
 
 export interface PartialStreamState {
   scanType: "file" | "hash" | "url" | "domain" | "ip"
+  indicator?: string | null
+  wasCleaned?: boolean
   hashes?: HashesSummary
   file?: FileMetadata
   pe?: PeSummary | null
@@ -162,6 +202,7 @@ export interface PartialStreamState {
   iocs?: IocSummary
   yara?: YaraMatch[]
   malwarebazaar?: MalwareBazaarIntel
+  urlhaus?: UrlhausIntel
   virustotal?: VirusTotalIntel
   result?: AnalysisResult
 }

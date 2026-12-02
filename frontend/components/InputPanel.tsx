@@ -4,28 +4,42 @@ import * as React from "react"
 import {
   AlertTriangle,
   FileCode2,
-  Hash,
+  Info,
   Loader2,
   RefreshCw,
+  Search,
   Sparkles,
   UploadCloud,
   X,
 } from "lucide-react"
-import { EICAR_SHA256, formatBytes, validateHash } from "@/lib/utils"
+import {
+  classifyIndicatorClient,
+  EICAR_SHA256,
+  formatBytes,
+  IndicatorType,
+} from "@/lib/utils"
 
 const MAX_FILE_BYTES = 32 * 1024 * 1024
 
+const EXAMPLE_INDICATORS: Array<{ label: string; value: string }> = [
+  { label: "EICAR SHA256", value: EICAR_SHA256 },
+  { label: "example.com", value: "example.com" },
+  { label: "8.8.8.8", value: "8.8.8.8" },
+  { label: "https://example.com/", value: "https://example.com/" },
+]
+
 export interface InputErrorState {
-  kind: "rate_limit" | "wakeup" | "network" | "validation"
+  kind: "rate_limit" | "wakeup" | "network" | "validation" | "private_address"
   message: string
   retryAfter?: number
 }
 
 interface InputPanelProps {
-  activeTab: "hash" | "file"
-  onTabChange: (tab: "hash" | "file") => void
-  onSubmitHash: (hash: string) => void
+  activeTab: "search" | "file"
+  onTabChange: (tab: "search" | "file") => void
+  onSubmitIndicator: (value: string, detectedType?: IndicatorType | null) => void
   onSubmitFile: (file: File) => void
+  onPrivateAddress: (message: string) => void
   isStreaming: boolean
   errorState: InputErrorState | null
   rateLimitSecondsLeft: number
@@ -36,57 +50,73 @@ interface InputPanelProps {
 export function InputPanel({
   activeTab,
   onTabChange,
-  onSubmitHash,
+  onSubmitIndicator,
   onSubmitFile,
+  onPrivateAddress,
   isStreaming,
   errorState,
   rateLimitSecondsLeft,
   onRetryLast,
   onClearError,
 }: InputPanelProps) {
-  const [hashValue, setHashValue] = React.useState("")
+  const [searchValue, setSearchValue] = React.useState("")
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null)
   const [localError, setLocalError] = React.useState<string | null>(null)
   const [isDragging, setIsDragging] = React.useState(false)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
-  const hashTabRef = React.useRef<HTMLButtonElement>(null)
+  const searchTabRef = React.useRef<HTMLButtonElement>(null)
   const fileTabRef = React.useRef<HTMLButtonElement>(null)
 
-  const detectedAlgo = validateHash(hashValue)
+  const classified = React.useMemo(
+    () => classifyIndicatorClient(searchValue),
+    [searchValue]
+  )
   const isBlocked = isStreaming || rateLimitSecondsLeft > 0
 
-  const handleTabKeyDown = (e: React.KeyboardEvent, tab: "hash" | "file") => {
+  const handleTabKeyDown = (e: React.KeyboardEvent, tab: "search" | "file") => {
     if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
       e.preventDefault()
-      const nextTab = tab === "hash" ? "file" : "hash"
+      const nextTab = tab === "search" ? "file" : "search"
       onTabChange(nextTab)
-      if (nextTab === "hash") hashTabRef.current?.focus()
+      if (nextTab === "search") searchTabRef.current?.focus()
       else fileTabRef.current?.focus()
     }
   }
 
-  const handleHashFormSubmit = (e: React.FormEvent) => {
+  const handleSearchFormSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     onClearError()
-    const clean = hashValue.trim().toLowerCase()
-    if (!clean) {
-      setLocalError("Enter an MD5, SHA1, or SHA256 hex digest.")
+    const trimmed = searchValue.trim()
+    if (!trimmed) {
+      setLocalError("Enter an MD5/SHA1/SHA256 hash, URL, domain, or public IP.")
       return
     }
-    if (!validateHash(clean)) {
-      setLocalError("Invalid format. Expected 32-char MD5, 40-char SHA1, or 64-char SHA256 hex.")
+    if (classified.isPrivateOrReserved) {
+      setLocalError(null)
+      onPrivateAddress(
+        classified.error ||
+          "Private, loopback, link-local, or internal addresses are local-only and are not queried externally."
+      )
+      return
+    }
+    if (!classified.type) {
+      setLocalError(
+        classified.error ||
+          "Unrecognized indicator. Enter an MD5/SHA1/SHA256 hash, URL, domain, or public IP."
+      )
       return
     }
     setLocalError(null)
-    onSubmitHash(clean)
+    onSubmitIndicator(trimmed, classified.type)
   }
 
-  const handleTrySample = () => {
+  const handleTryExample = (value: string) => {
     onClearError()
     setLocalError(null)
-    setHashValue(EICAR_SHA256)
-    onTabChange("hash")
-    onSubmitHash(EICAR_SHA256)
+    setSearchValue(value)
+    onTabChange("search")
+    const cls = classifyIndicatorClient(value)
+    onSubmitIndicator(value, cls.type)
   }
 
   const validateAndStageFile = (candidate: File) => {
@@ -122,30 +152,30 @@ export function InputPanel({
       aria-label="Threat analysis input"
       className="glass-card rounded-2xl p-4 sm:p-6 space-y-4 print:hidden"
     >
-      {/* Tabs + Try sample */}
+      {/* Tabs + Harmless Examples */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-cyan-500/15 pb-3">
         <div role="tablist" aria-label="Analysis input mode" className="inline-flex rounded-xl bg-slate-900/90 p-1 border border-slate-800">
           <button
-            ref={hashTabRef}
+            ref={searchTabRef}
             role="tab"
-            id="tab-hash"
+            id="tab-search"
             type="button"
-            aria-selected={activeTab === "hash"}
-            aria-controls="panel-hash"
-            tabIndex={activeTab === "hash" ? 0 : -1}
+            aria-selected={activeTab === "search"}
+            aria-controls="panel-search"
+            tabIndex={activeTab === "search" ? 0 : -1}
             onClick={() => {
               setLocalError(null)
-              onTabChange("hash")
+              onTabChange("search")
             }}
-            onKeyDown={(e) => handleTabKeyDown(e, "hash")}
+            onKeyDown={(e) => handleTabKeyDown(e, "search")}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
-              activeTab === "hash"
+              activeTab === "search"
                 ? "bg-cyan-500/20 text-cyan-200 border border-cyan-400/40"
                 : "text-slate-400 hover:text-slate-200 border border-transparent"
             }`}
           >
-            <Hash className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Hash</span>
+            <Search className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Search</span>
           </button>
 
           <button
@@ -172,47 +202,58 @@ export function InputPanel({
           </button>
         </div>
 
-        <button
-          type="button"
-          disabled={isBlocked}
-          onClick={handleTrySample}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-1.5 font-mono text-[11px] text-cyan-300 transition-colors hover:border-cyan-400/50 hover:bg-cyan-500/10 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-        >
-          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Try sample (EICAR SHA256)</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-slate-400">
+            <Sparkles className="h-3 w-3 text-cyan-400" aria-hidden="true" />
+            <span>Examples:</span>
+          </span>
+          {EXAMPLE_INDICATORS.map((ex) => (
+            <button
+              key={ex.label}
+              type="button"
+              disabled={isBlocked}
+              onClick={() => handleTryExample(ex.value)}
+              className="rounded-lg border border-slate-700 bg-slate-900/70 px-2.5 py-1 font-mono text-[11px] text-cyan-300 transition-colors hover:border-cyan-400/50 hover:bg-cyan-500/10 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            >
+              {ex.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {/* Hash Panel */}
-      {activeTab === "hash" ? (
+      {/* Search Panel */}
+      {activeTab === "search" ? (
         <form
-          id="panel-hash"
+          id="panel-search"
           role="tabpanel"
-          aria-labelledby="tab-hash"
-          onSubmit={handleHashFormSubmit}
+          aria-labelledby="tab-search"
+          onSubmit={handleSearchFormSubmit}
           className="space-y-3"
         >
-          <label htmlFor="hash-input" className="block text-xs font-medium text-slate-300">
-            Cryptographic Hash Digest (MD5, SHA1, or SHA256 — lookup only, zero storage)
+          <label htmlFor="indicator-search-input" className="block text-xs font-medium text-slate-300">
+            Smart Indicator Search (Hash, URL, Domain, or IP — lookup only, zero storage or target connections)
           </label>
           <div className="flex flex-col gap-2.5 sm:flex-row">
             <div className="relative flex-1">
               <input
-                id="hash-input"
+                id="indicator-search-input"
                 type="text"
-                value={hashValue}
+                value={searchValue}
                 onChange={(e) => {
-                  setHashValue(e.target.value)
+                  setSearchValue(e.target.value)
                   if (localError) setLocalError(null)
+                  if (errorState) onClearError()
                 }}
-                placeholder="Paste 32 / 40 / 64 hex digest..."
+                placeholder="Paste SHA256/MD5/SHA1, https://example.com/, domain.com, or 8.8.8.8..."
                 autoComplete="off"
                 spellCheck={false}
-                className="w-full rounded-xl border border-slate-700 bg-slate-950/90 px-3.5 py-2.5 pr-20 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/40"
+                className="w-full rounded-xl border border-slate-700 bg-slate-950/90 px-3.5 py-2.5 pr-28 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/40"
               />
-              {detectedAlgo && (
+              {classified.type && (
                 <span className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-cyan-400/40 bg-cyan-500/15 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-cyan-200">
-                  {detectedAlgo}
+                  {classified.type === "hash" && classified.subtype
+                    ? `${classified.type} · ${classified.subtype}`
+                    : classified.type}
                 </span>
               )}
             </div>
@@ -230,10 +271,20 @@ export function InputPanel({
               ) : rateLimitSecondsLeft > 0 ? (
                 <span>Wait {rateLimitSecondsLeft}s</span>
               ) : (
-                <span>Analyze Hash</span>
+                <span>Analyze</span>
               )}
             </button>
           </div>
+
+          {classified.wasCleaned && !classified.isPrivateOrReserved && !classified.error && (
+            <p className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-cyan-300/90">
+              <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Cleaned input:</span>
+              <code className="rounded bg-slate-900 px-1.5 py-0.5 text-slate-200">
+                {classified.cleaned}
+              </code>
+            </p>
+          )}
         </form>
       ) : (
         /* File Panel */
@@ -341,19 +392,23 @@ export function InputPanel({
         </form>
       )}
 
-      {/* Validation / Rate Limit / Backend Cold-Start / Network Feedback */}
+      {/* Validation / Private Address / Rate Limit / Backend Cold-Start / Network Feedback */}
       {(localError || errorState) && (
         <div
-          role="alert"
+          role={errorState?.kind === "private_address" ? "status" : "alert"}
           className={`flex flex-col gap-2 rounded-xl border p-3 text-xs sm:flex-row sm:items-center sm:justify-between ${
             errorState?.kind === "wakeup"
               ? "border-amber-500/40 bg-amber-500/10 text-amber-200"
+              : errorState?.kind === "private_address"
+              ? "border-cyan-500/35 bg-cyan-500/10 text-cyan-100"
               : "border-red-500/40 bg-red-500/10 text-red-200"
           }`}
         >
           <div className="flex items-start gap-2">
             {errorState?.kind === "wakeup" ? (
               <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-amber-300 motion-reduce:animate-none" aria-hidden="true" />
+            ) : errorState?.kind === "private_address" ? (
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
             ) : (
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
             )}
@@ -366,16 +421,19 @@ export function InputPanel({
             </span>
           </div>
 
-          {errorState && errorState.kind !== "rate_limit" && errorState.kind !== "validation" && (
-            <button
-              type="button"
-              onClick={onRetryLast}
-              className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-current/30 px-3 py-1 font-semibold hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-            >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Retry</span>
-            </button>
-          )}
+          {errorState &&
+            errorState.kind !== "rate_limit" &&
+            errorState.kind !== "validation" &&
+            errorState.kind !== "private_address" && (
+              <button
+                type="button"
+                onClick={onRetryLast}
+                className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-current/30 px-3 py-1 font-semibold hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Retry</span>
+              </button>
+            )}
         </div>
       )}
     </section>

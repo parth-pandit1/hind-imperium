@@ -10,6 +10,7 @@ const STAGE_LABELS: Record<StageName, string> = {
   iocs: "IOCs",
   yara: "YARA",
   malwarebazaar: "MalwareBazaar",
+  urlhaus: "URLhaus",
   virustotal: "VirusTotal",
   scoring: "Scoring",
 }

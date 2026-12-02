@@ -23,37 +23,40 @@ import {
   StageName,
   StageState,
   StreamEvent,
+  UrlhausIntel,
   VirusTotalIntel,
   YaraMatch,
 } from "@/lib/types"
+import { IndicatorType } from "@/lib/utils"
 
-const STAGE_ORDER: StageName[] = [
-  "hashing",
-  "pe",
-  "entropy",
-  "iocs",
-  "yara",
-  "malwarebazaar",
-  "virustotal",
-  "scoring",
-]
-
-function initialStages(): StageState[] {
-  return STAGE_ORDER.map((name) => ({ name, status: "pending", ms: 0 }))
+function initialStages(isNetworkIndicator = false): StageState[] {
+  const order: StageName[] = [
+    "hashing",
+    "pe",
+    "entropy",
+    "iocs",
+    "yara",
+    isNetworkIndicator ? "urlhaus" : "malwarebazaar",
+    "virustotal",
+    "scoring",
+  ]
+  return order.map((name) => ({ name, status: "pending", ms: 0 }))
 }
 
+type LastSubmission =
+  | { type: "indicator"; value: string; detectedType?: IndicatorType | null }
+  | { type: "file"; file: File }
+
 export default function HomePage() {
-  const [activeTab, setActiveTab] = React.useState<"hash" | "file">("hash")
-  const [stages, setStages] = React.useState<StageState[]>(initialStages)
+  const [activeTab, setActiveTab] = React.useState<"search" | "file">("search")
+  const [stages, setStages] = React.useState<StageState[]>(() => initialStages(false))
   const [streamState, setStreamState] = React.useState<PartialStreamState | null>(null)
   const [isStreaming, setIsStreaming] = React.useState(false)
   const [errorState, setErrorState] = React.useState<InputErrorState | null>(null)
   const [rateLimitSecondsLeft, setRateLimitSecondsLeft] = React.useState(0)
 
   const abortRef = React.useRef<AbortController | null>(null)
-  const lastSubmissionRef = React.useRef<
-    { type: "hash"; hash: string } | { type: "file"; file: File } | null
-  >(null)
+  const lastSubmissionRef = React.useRef<LastSubmission | null>(null)
 
   React.useEffect(() => {
     if (rateLimitSecondsLeft <= 0) return
@@ -76,9 +79,12 @@ export default function HomePage() {
   const applyStreamEvent = React.useCallback((event: StreamEvent) => {
     if (event.type === "stage") {
       setStages((prev) =>
-        prev.map((s) =>
-          s.name === event.name ? { ...s, status: event.status, ms: event.ms } : s
-        )
+        prev.map((s) => {
+          if (event.name === "urlhaus" && s.name === "malwarebazaar") {
+            return { name: "urlhaus", status: event.status, ms: event.ms }
+          }
+          return s.name === event.name ? { ...s, status: event.status, ms: event.ms } : s
+        })
       )
       return
     }
@@ -87,6 +93,19 @@ export default function HomePage() {
       setStreamState((prev) => {
         const next: PartialStreamState = prev ?? { scanType: "hash" }
         switch (event.section) {
+          case "indicator": {
+            const d = event.data as {
+              indicator_type?: PartialStreamState["scanType"]
+              indicator?: string
+              was_cleaned?: boolean
+            }
+            return {
+              ...next,
+              scanType: d.indicator_type ?? next.scanType,
+              indicator: d.indicator ?? next.indicator,
+              wasCleaned: d.was_cleaned ?? next.wasCleaned,
+            }
+          }
           case "hashes": {
             const d = event.data as { hashes?: HashesSummary; file?: FileMetadata }
             return { ...next, hashes: d.hashes, file: d.file }
@@ -101,6 +120,8 @@ export default function HomePage() {
             return { ...next, yara: event.data as YaraMatch[] }
           case "malwarebazaar":
             return { ...next, malwarebazaar: event.data as MalwareBazaarIntel }
+          case "urlhaus":
+            return { ...next, urlhaus: event.data as UrlhausIntel }
           case "virustotal":
             return { ...next, virustotal: event.data as VirusTotalIntel }
           default:
@@ -113,31 +134,45 @@ export default function HomePage() {
     if (event.type === "result") {
       setStreamState((prev) => ({
         ...(prev ?? { scanType: event.data.scan_type }),
+        scanType: event.data.scan_type,
+        indicator: event.data.indicator ?? prev?.indicator,
+        wasCleaned: event.data.was_cleaned ?? prev?.wasCleaned,
         result: event.data,
       }))
       return
     }
 
     if (event.type === "error") {
-      setErrorState({ kind: "network", message: event.message })
+      setStreamState(null)
+      setErrorState({
+        kind: event.code === "private_address" ? "private_address" : "network",
+        message: event.message,
+      })
     }
   }, [])
 
   const runAnalysis = React.useCallback(
-    async (submission: { type: "hash"; hash: string } | { type: "file"; file: File }) => {
+    async (submission: LastSubmission) => {
       abortRef.current?.abort()
       const controller = new AbortController()
       abortRef.current = controller
       lastSubmissionRef.current = submission
 
+      const initialType: PartialStreamState["scanType"] =
+        submission.type === "file"
+          ? "file"
+          : submission.detectedType ?? "hash"
+      const isNetwork =
+        initialType === "url" || initialType === "domain" || initialType === "ip"
+
       setErrorState(null)
-      setStages(initialStages())
-      setStreamState({ scanType: submission.type })
+      setStages(initialStages(isNetwork))
+      setStreamState({ scanType: initialType })
       setIsStreaming(true)
 
       try {
-        if (submission.type === "hash") {
-          await streamAnalyzeIndicator(submission.hash, applyStreamEvent, controller.signal)
+        if (submission.type === "indicator") {
+          await streamAnalyzeIndicator(submission.value, applyStreamEvent, controller.signal)
         } else {
           await streamAnalyzeFile(submission.file, applyStreamEvent, controller.signal)
         }
@@ -215,8 +250,14 @@ export default function HomePage() {
         <InputPanel
           activeTab={activeTab}
           onTabChange={setActiveTab}
-          onSubmitHash={(hash) => runAnalysis({ type: "hash", hash })}
+          onSubmitIndicator={(value, detectedType) =>
+            runAnalysis({ type: "indicator", value, detectedType })
+          }
           onSubmitFile={(file) => runAnalysis({ type: "file", file })}
+          onPrivateAddress={(message) => {
+            setStreamState(null)
+            setErrorState({ kind: "private_address", message })
+          }}
           isStreaming={isStreaming}
           errorState={errorState}
           rateLimitSecondsLeft={rateLimitSecondsLeft}
@@ -241,6 +282,19 @@ export default function HomePage() {
             />
           </div>
         )}
+
+        {/* Inline Sources, Privacy & Fair-Use Note */}
+        <section
+          aria-label="About intelligence sources and fair use"
+          className="rounded-2xl border border-slate-800/80 bg-slate-950/60 px-4 py-3.5 text-[11px] leading-relaxed text-slate-400 print:border-slate-300 print:bg-white print:text-slate-700"
+        >
+          <p>
+            <strong className="font-semibold text-slate-200 print:text-slate-900">
+              Stateless Triage &amp; Sources:
+            </strong>{" "}
+            File uploads run local hashing, PE inspection, entropy measurement, IOC regex extraction, and YARA matching in temporary memory before immediate deletion (samples are never sent to external vendors). Indicator lookups query VirusTotal v3, abuse.ch MalwareBazaar (hashes), and abuse.ch URLhaus (URLs, domains, IPs) without ever connecting to, resolving, or rendering user targets. API responses are short-lived and cached up to 24h for rate-limit fair use.
+          </p>
+        </section>
       </main>
       <Footer />
     </>

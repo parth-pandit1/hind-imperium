@@ -306,6 +306,9 @@ export function buildCopySummary(result: AnalysisResult): string {
     `Hind Imperium Assessment — ${result.verdict} (${result.score}/100)`,
     `Scan Type: ${result.scan_type.toUpperCase()}`,
   ]
+  if (result.indicator && result.scan_type !== "file" && result.scan_type !== "hash") {
+    lines.push(`Indicator: ${defang(result.indicator)}`)
+  }
   if (result.file.filename) {
     lines.push(`File: ${result.file.filename} (${formatBytes(result.file.size) || "unknown size"})`)
   }
@@ -324,6 +327,11 @@ export function buildCopySummary(result: AnalysisResult): string {
   }
   if (result.malwarebazaar.status === "ok") {
     lines.push(`MalwareBazaar: ${result.malwarebazaar.signature || "Confirmed sample"}`)
+  }
+  if (result.urlhaus?.status === "ok" && result.urlhaus.listed) {
+    lines.push(
+      `URLhaus: ${result.urlhaus.threat || "Listed"} (${result.urlhaus.url_status || "reported"})`
+    )
   }
   return lines.join("\n")
 }
