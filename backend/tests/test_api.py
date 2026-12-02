@@ -2,13 +2,17 @@
 
 import io
 import json
+import socket
 import tempfile
 from pathlib import Path
 
+import httpx
 from fastapi.testclient import TestClient
 
+from app.core.cache import intel_cache
 from app.core.config import settings
-from app.core.rate_limiting import ip_rate_limiter
+from app.core.rate_limiting import QuotaLimiter, ip_rate_limiter
+from app.services.intel import urlhaus, virustotal
 
 
 def _parse_ndjson(body: str) -> list[dict]:
@@ -167,3 +171,142 @@ def test_rate_limit_indicator_and_file(client: TestClient, monkeypatch):
     )
     assert blocked_file.status_code == 429
     assert "retry-after" in {k.lower() for k in blocked_file.headers}
+
+
+def test_analyze_indicator_url_domain_ip_and_no_outbound_to_targets(
+    client: TestClient, monkeypatch
+):
+    ip_rate_limiter.reset()
+    intel_cache.clear()
+    monkeypatch.setattr(settings, "VT_API_KEY", "vt-api-secret")
+    monkeypatch.setattr(settings, "ABUSECH_AUTH_KEY", "abusech-secret")
+    monkeypatch.setattr(virustotal, "vt_quota_limiter", QuotaLimiter(rpm=50, rpd=100))
+
+    seen_http_hosts: set[str] = set()
+
+    def _mock_transport(request: httpx.Request) -> httpx.Response:
+        seen_http_hosts.add(request.url.host)
+        url_str = str(request.url)
+
+        if request.url.host == "www.virustotal.com":
+            if "/api/v3/urls/" in url_str:
+                return httpx.Response(
+                    200,
+                    json={
+                        "data": {
+                            "attributes": {
+                                "last_analysis_stats": {
+                                    "malicious": 12,
+                                    "suspicious": 1,
+                                    "harmless": 70,
+                                    "undetected": 7,
+                                },
+                                "reputation": -40,
+                                "categories": {"Forcepoint": "malicious-web"},
+                                "last_final_url": "https://bad-host.example/final.exe",
+                                "title": "Dropper",
+                                "last_http_response_code": 200,
+                            }
+                        }
+                    },
+                )
+            if "/api/v3/domains/clean-domain.example" in url_str:
+                return httpx.Response(
+                    200,
+                    json={
+                        "data": {
+                            "attributes": {
+                                "last_analysis_stats": {
+                                    "malicious": 0,
+                                    "suspicious": 0,
+                                    "harmless": 80,
+                                    "undetected": 10,
+                                },
+                                "reputation": 10,
+                                "registrar": "Clean Registrar LLC",
+                                "creation_date": 1609459200,
+                                "last_dns_records": [
+                                    {"type": "A", "value": "93.184.216.34", "ttl": 300}
+                                ],
+                            }
+                        }
+                    },
+                )
+            if "/api/v3/ip_addresses/8.8.8.8" in url_str:
+                return httpx.Response(429)
+
+        if request.url.host == "urlhaus-api.abuse.ch":
+            body = request.content.decode()
+            if "bad-host.example" in body:
+                return httpx.Response(
+                    200,
+                    json={
+                        "query_status": "ok",
+                        "url_status": "online",
+                        "threat": "malware_download",
+                        "tags": ["stealer"],
+                        "payloads": [{"sha256_hash": "a" * 64}],
+                        "urlhaus_reference": "https://urlhaus.abuse.ch/url/123/",
+                    },
+                )
+            if "clean-domain.example" in body:
+                return httpx.Response(200, json={"query_status": "no_results"})
+            if "8.8.8.8" in body:
+                raise httpx.ReadTimeout("timed out")
+
+        raise AssertionError(f"Unexpected external URL requested: {url_str}")
+
+    class MockedAsyncClient(httpx.AsyncClient):
+        def __init__(self, *args, **kwargs):
+            kwargs["transport"] = httpx.MockTransport(_mock_transport)
+            super().__init__(*args, **kwargs)
+
+    def _forbid_socket(*args, **kwargs):
+        raise AssertionError("Unexpected raw DNS/socket call attempted")
+
+    monkeypatch.setattr(virustotal.httpx, "AsyncClient", MockedAsyncClient)
+    monkeypatch.setattr(urlhaus.httpx, "AsyncClient", MockedAsyncClient)
+    monkeypatch.setattr(socket, "getaddrinfo", _forbid_socket)
+    monkeypatch.setattr(socket, "create_connection", _forbid_socket)
+
+    # 1. Refanged malicious URL -> consensus 80+ Malicious
+    res_url = client.post(
+        "/api/v1/analyze/indicator",
+        json={"value": "hxxps[:]//bad-host[.]example/dropper(.)exe"},
+    )
+    assert res_url.status_code == 200
+    ev_url = _parse_ndjson(res_url.text)
+    assert any(e.get("type") == "stage" and e.get("name") == "urlhaus" for e in ev_url)
+    final_url_res = ev_url[-1]["data"]
+    assert final_url_res["indicator_type"] == "url"
+    assert final_url_res["indicator"] == "https://bad-host.example/dropper.exe"
+    assert final_url_res["was_cleaned"] is True
+    assert final_url_res["score"] >= 80
+    assert final_url_res["verdict"] == "Malicious"
+    assert final_url_res["urlhaus"]["listed"] is True
+    assert final_url_res["virustotal"]["details"]["final_url"] == "https://bad-host.example/final.exe"
+
+    # 2. Clean domain -> score 0 Clean with DNS/registrar metadata
+    res_dom = client.post("/api/v1/analyze/indicator", json={"value": "clean-domain.example"})
+    assert res_dom.status_code == 200
+    final_dom_res = _parse_ndjson(res_dom.text)[-1]["data"]
+    assert final_dom_res["indicator_type"] == "domain"
+    assert final_dom_res["score"] == 0
+    assert final_dom_res["verdict"] == "Clean"
+    assert final_dom_res["virustotal"]["details"]["registrar"] == "Clean Registrar LLC"
+    assert final_dom_res["virustotal"]["details"]["dns_records"][0]["value"] == "93.184.216.34"
+
+    # 3. IP with VT 429 + URLhaus timeout -> graceful partial degradation
+    res_ip = client.post("/api/v1/analyze/indicator", json={"value": "8.8.8.8"})
+    assert res_ip.status_code == 200
+    final_ip_res = _parse_ndjson(res_ip.text)[-1]["data"]
+    assert final_ip_res["indicator_type"] == "ip"
+    assert final_ip_res["virustotal"]["status"] == "quota_reached"
+    assert final_ip_res["urlhaus"]["status"] == "error"
+    assert final_ip_res["score"] == 0
+
+    # Strict outbound allowlist proof: never contacted target URL/domain/IP
+    assert seen_http_hosts <= {"www.virustotal.com", "urlhaus-api.abuse.ch"}
+    assert "bad-host.example" not in seen_http_hosts
+    assert "clean-domain.example" not in seen_http_hosts
+    assert "8.8.8.8" not in seen_http_hosts

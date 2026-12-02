@@ -37,6 +37,35 @@ describe("consumeNdjsonStream", () => {
     expect(events[2]).toEqual({ type: "stage", name: "scoring", status: "done", ms: 4 })
   })
 
+  it("parses urlhaus stage, indicator/urlhaus partials, and private_address error events", async () => {
+    const encoder = new TextEncoder()
+    const payload =
+      '{"type":"partial","section":"indicator","data":{"indicator_type":"url","indicator":"https://example.com/","was_cleaned":true}}\n' +
+      '{"type":"stage","name":"urlhaus","status":"done","ms":18}\n' +
+      '{"type":"partial","section":"urlhaus","data":{"status":"not_found","listed":false}}\n' +
+      '{"type":"error","code":"private_address","message":"Local address blocked"}'
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(payload))
+        controller.close()
+      },
+    })
+
+    const events: StreamEvent[] = []
+    await consumeNdjsonStream(new Response(stream, { status: 200 }), (ev) => events.push(ev))
+
+    expect(events).toHaveLength(4)
+    expect(events[0].type).toBe("partial")
+    expect(events[1]).toEqual({ type: "stage", name: "urlhaus", status: "done", ms: 18 })
+    expect(events[2].type).toBe("partial")
+    expect(events[3]).toEqual({
+      type: "error",
+      code: "private_address",
+      message: "Local address blocked",
+    })
+  })
+
   it("throws ApiRequestError with Retry-After header on HTTP 429", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(JSON.stringify({ detail: "Rate limit exceeded" }), {

@@ -9,20 +9,28 @@ Hind Imperium is an instant, zero-persistence malware triage workspace built wit
 ```text
 Browser (Next.js 14 on Vercel)
    │
-   ├─► POST /api/v1/analyze/file  ──┐
-   ├─► POST /api/v1/analyze/hash  ──┼─► FastAPI Single-Worker Stream (Render)
-   └─► GET  /health               ──┘      │
-                                           ├── Static Engine (hashes, filetype, pefile, entropy, YARA, IOCs)
-                                           ├── Threat Intel (VirusTotal v3 & MalwareBazaar — SHA/hash only)
-                                           ├── 24h In-Memory TTL Cache + 4/min & 500/day VT Quota Limiter
-                                           └── NDJSON StreamingResponse (real-time stage & partial events)
+   ├─► POST /api/v1/analyze/file       ──┐
+   ├─► POST /api/v1/analyze/indicator  ──┼─► FastAPI Single-Worker Stream (Render)
+   └─► GET  /health                    ──┘      │
+                                                ├── Static Engine (hashes, filetype, pefile, entropy, YARA, IOCs)
+                                                ├── Classifier (hash, URL, domain, IP + defanged refanging + SSRF guard)
+                                                ├── Threat Intel (VirusTotal v3, MalwareBazaar, URLhaus)
+                                                ├── 24h In-Memory TTL Cache + 4/min & 500/day VT Quota Limiter
+                                                └── NDJSON StreamingResponse (real-time stage & partial events)
 ```
 
-## Privacy & Safety Guarantees
+## Supported Inputs & Capabilities
+
+- **Smart Search (`/api/v1/analyze/indicator`)**: Accepts MD5/SHA1/SHA256 hashes, `http://`/`https://` URLs, public domains (including punycode), and public IPv4/IPv6 addresses. Defanged IOCs (`hxxp[:]//evil[.]com`) are automatically cleaned. Private, loopback, link-local, carrier-grade NAT, and `.local`/internal addresses return a clean notice without external queries.
+- **File Triage (`/api/v1/analyze/file`)**: Up to 32 MB static inspection (hashes, magic byte mismatch check, PE headers/anomalies/suspicious imports, Shannon entropy per section, regex IOC extraction, local YARA matching).
+
+## Privacy, Safety & Fair-Use Guarantees
 
 - **Zero storage**: Files are streamed to an isolated OS temp file, never executed, and deleted unconditionally in a `finally` block when analysis finishes or aborts.
-- **No cloud payload uploads**: Only cryptographic digests (MD5/SHA1/SHA256) are sent to VirusTotal and MalwareBazaar.
-- **Deterministic scoring**: Transparent 0–100 score across VirusTotal consensus, MalwareBazaar hits, YARA matches, PE anomalies, Shannon entropy, and extracted IOCs.
+- **No cloud payload uploads**: Only cryptographic digests (MD5/SHA1/SHA256) are sent for uploaded files.
+- **Zero target connections**: The server never resolves DNS, opens sockets, or fetches user-supplied URLs, domains, or IPs. The UI renders all submitted indicators strictly as non-clickable monospace text with defanged copy helpers.
+- **Deterministic scoring**: Transparent 0–100 score weighted per mode (file static + intel, hash mode with VirusTotal/MalwareBazaar/sandbox consensus, and indicator mode with VirusTotal + URLhaus + community reputation).
+- **API Fair Use**: Responses are cached in-memory up to 24 hours (max 500 entries) to stay comfortably within free-tier quotas.
 
 ## Local Setup
 
@@ -84,7 +92,7 @@ npm run dev
 ## Limits
 
 - **File upload cap**: 32 MB (`HTTP 413` above cap; `HTTP 400` on 0-byte files).
-- **Per-IP rate limits**: 5 file scans and 20 hash lookups per 10 minutes (`HTTP 429` with `Retry-After`).
+- **Per-IP rate limits**: 5 file scans and 20 indicator lookups per 10 minutes (`HTTP 429` with `Retry-After`).
 - **VirusTotal free-tier quota**: 4 requests/minute and 500 requests/day process-wide; hitting quota emits a non-blocking notice while keeping all other results.
 - **In-memory TTL cache**: Up to 500 external lookup responses cached for 24 hours per worker instance.
 
@@ -93,7 +101,7 @@ npm run dev
 ### Backend on Render
 
 1. Create a Web Service from this repo using `render.yaml` (`rootDir: backend`, `PYTHON_VERSION: 3.11.11`, start command `uvicorn main:app --host 0.0.0.0 --port $PORT --workers 1`).
-2. Configure `VT_API_KEY`, `MALWAREBAZAAR_AUTH_KEY`, and `CORS_ORIGINS` (your Vercel domain) in Render Environment.
+2. Configure `VT_API_KEY`, `ABUSECH_AUTH_KEY` (reused for both MalwareBazaar & URLhaus), and `CORS_ORIGINS` (your Vercel domain) in Render Environment.
 
 ### Frontend on Vercel
 
@@ -108,6 +116,7 @@ npm run dev
 cd backend
 pytest -v
 ruff check app tests main.py
+mypy app main.py
 
 # Frontend
 cd frontend

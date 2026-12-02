@@ -1,11 +1,13 @@
 import { describe, it, expect } from "vitest"
 import {
+  buildCopySummary,
   classifyIndicatorClient,
   defang,
   getSeverityColor,
   refang,
   validateHash,
 } from "../lib/utils"
+import { AnalysisResult } from "../lib/types"
 
 describe("defang & refang utilities", () => {
   it("defangs URLs containing http", () => {
@@ -63,5 +65,56 @@ describe("classifyIndicatorClient", () => {
 
     const dom = classifyIndicatorClient("xn--e1afmkfd.xn--p1ai")
     expect(dom.type).toBe("domain")
+
+    expect(classifyIndicatorClient("localhost").isPrivateOrReserved).toBe(true)
+    expect(classifyIndicatorClient("internal.local").isPrivateOrReserved).toBe(true)
+    expect(classifyIndicatorClient("payload.exe").type).toBeNull()
+    expect(classifyIndicatorClient("ftp://example.com/a").type).toBeNull()
+    expect(classifyIndicatorClient("").type).toBeNull()
+    expect(classifyIndicatorClient("a".repeat(2049)).type).toBeNull()
+  })
+})
+
+describe("buildCopySummary", () => {
+  it("defangs target URL and includes URLhaus findings cleanly", () => {
+    const sample: AnalysisResult = {
+      scan_type: "url",
+      indicator_type: "url",
+      indicator: "https://bad-host.example/drop.exe",
+      was_cleaned: true,
+      score: 90,
+      verdict: "Malicious",
+      severity: "critical",
+      summary: "Malicious distribution URL.",
+      factors: [{ label: "URLhaus Listing", points: 30, max_points: 30, reason: "Listed" }],
+      hashes: {},
+      file: {},
+      pe: null,
+      entropy: null,
+      iocs: {
+        ips: [],
+        domains: [],
+        urls: [],
+        emails: [],
+        registry_keys: [],
+        file_paths: [],
+        counts: {},
+        total: 0,
+      },
+      yara: [],
+      virustotal: { status: "ok", malicious: 15, suspicious: 0 },
+      malwarebazaar: { status: "unconfigured" },
+      urlhaus: {
+        status: "ok",
+        listed: true,
+        url_status: "online",
+        threat: "malware_download",
+      },
+    }
+
+    const summary = buildCopySummary(sample)
+    expect(summary).toContain("hxxps://bad-host[.]example/drop[.]exe")
+    expect(summary).toContain("URLhaus: malware_download (online)")
+    expect(summary).not.toContain("https://bad-host.example")
   })
 })
