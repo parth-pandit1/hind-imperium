@@ -1,4 +1,4 @@
-"""Explainable 0-100 threat scoring engine combining static signals & threat intel.
+"""Explainable 0-100 threat scoring engine for file scans and stateless indicator lookups.
 
 Verdict Bands:
   - 0  - 19:  Clean            (severity: clean)
@@ -7,14 +7,16 @@ Verdict Bands:
   - 60 - 79:  Likely malicious (severity: high)
   - 80 - 100: Malicious        (severity: critical)
 
-Factors (additive, capped at 100):
-  1. VirusTotal Detections (max 40)
-  2. MalwareBazaar Hit (+25)
-  3. YARA Signatures (max 80: Critical 80, High 55, Medium 30, Low 15)
-  4. PE Structure & Suspicious Imports (max 35)
-  5. Entropy Analysis (max 25: overall >= 7.2 [+15] / >= 6.8 [+8], section >= 7.0 [+10])
-  6. Extension Mismatch (+10)
-  7. Extracted IOCs (max 15)
+Hash Mode Weights (max 100):
+  - VirusTotal Detections: up to 60 points (scaled by malicious ratio; floor 35 when >= 30%)
+  - MalwareBazaar Verified Hit: +30 points
+  - Sandbox Malicious Verdict: +10 points
+  - Cross-Source Malware Consensus: guarantees 80+ (Malicious) when MalwareBazaar hit
+    and >= 30% VirusTotal detections both match.
+
+File Mode Weights (unchanged):
+  - VirusTotal (max 40), MalwareBazaar (+25), YARA (max 80), PE (max 35),
+    Entropy (max 25), File Type Mismatch (+10), Extracted IOCs (max 15).
 """
 
 from typing import Any
@@ -46,18 +48,17 @@ def _build_summary(
         if vt.get("status") == "not_found" and mb.get("status") == "not_found":
             return (
                 f"The {subject} scored 0/100 ({verdict}) with no matches in VirusTotal or "
-                "MalwareBazaar. Note that absence of public threat-intel hits does not prove a "
-                "binary is benign."
+                "MalwareBazaar. Absence of prior public reports does not prove it is safe."
             )
         return (
-            f"The {subject} scored 0/100 ({verdict}) across active checks with no malicious "
-            "signatures or high-risk behavioral indicators detected."
+            f"The {subject} scored 0/100 ({verdict}) across active checks with no known "
+            "malicious reports or high-risk behavioral indicators detected."
         )
 
     top_reasons = "; ".join(f["reason"] for f in factors[:2])
     family_note = ""
     if mb.get("status") == "ok" and mb.get("signature"):
-        family_note = f" Attributed MalwareBazaar family: {mb['signature']}."
+        family_note = f" MalwareBazaar family: {mb['signature']}."
     elif vt.get("status") == "ok" and vt.get("threat_label"):
         family_note = f" VirusTotal threat classification: {vt['threat_label']}."
 
@@ -67,13 +68,96 @@ def _build_summary(
     )
 
 
-def calculate_threat_score(analysis: dict[str, Any]) -> dict[str, Any]:
-    """Calculate transparent 0-100 score, verdict, factors, and plain-English summary."""
+def _score_hash_mode(vt: dict[str, Any], mb: dict[str, Any]) -> tuple[int, list[dict[str, Any]]]:
+    """Dedicated weighting for hash-only lookups where local file inspection is skipped."""
     factors: list[dict[str, Any]] = []
-    scan_type = str(analysis.get("scan_type", "file"))
+    vt_points = 0
+    vt_ratio = 0.0
+
+    if vt.get("status") == "ok":
+        malicious = int(vt.get("malicious", 0))
+        suspicious = int(vt.get("suspicious", 0))
+        harmless = int(vt.get("harmless", 0))
+        undetected = int(vt.get("undetected", 0))
+        total_engines = malicious + suspicious + harmless + undetected
+
+        if total_engines > 0 and malicious > 0:
+            vt_ratio = malicious / total_engines
+            vt_points = min(60, round(vt_ratio * 60))
+            vt_points = max(35, vt_points) if vt_ratio >= 0.30 else max(5, vt_points)
+            factors.append({
+                "label": "VirusTotal Detections",
+                "points": vt_points,
+                "max_points": 60,
+                "reason": (
+                    f"{malicious}/{total_engines} engines ({vt_ratio:.0%}) flagged malicious"
+                    + (f", {suspicious} suspicious" if suspicious else "")
+                ),
+            })
+        elif total_engines > 0 and suspicious > 0:
+            vt_points = 3
+            factors.append({
+                "label": "VirusTotal Detections",
+                "points": vt_points,
+                "max_points": 60,
+                "reason": f"{suspicious}/{total_engines} engines marked suspicious",
+            })
+
+    mb_points = 0
+    if mb.get("status") == "ok":
+        mb_points = 30
+        sig = mb.get("signature")
+        factors.append({
+            "label": "MalwareBazaar Match",
+            "points": mb_points,
+            "max_points": 30,
+            "reason": (
+                f"Verified sample in MalwareBazaar ({sig})"
+                if sig
+                else "Verified malicious hash in MalwareBazaar"
+            ),
+        })
+
+    sandbox_verdicts = vt.get("sandbox_verdicts") or []
+    malicious_sandboxes = [
+        str(sv.get("engine", "sandbox"))
+        for sv in sandbox_verdicts
+        if isinstance(sv, dict) and str(sv.get("category", "")).lower() == "malicious"
+    ]
+    sandbox_points = 0
+    if malicious_sandboxes:
+        sandbox_points = 10
+        factors.append({
+            "label": "Sandbox Verdicts",
+            "points": sandbox_points,
+            "max_points": 10,
+            "reason": f"Malicious verdict from {', '.join(malicious_sandboxes[:3])}",
+        })
+
+    subtotal = vt_points + mb_points + sandbox_points
+    if mb.get("status") == "ok" and vt_ratio >= 0.30 and subtotal < 80:
+        consensus_bonus = 80 - subtotal
+        sig_label = f" ({mb['signature']})" if mb.get("signature") else ""
+        factors.append({
+            "label": "Cross-Source Consensus",
+            "points": consensus_bonus,
+            "max_points": 15,
+            "reason": (
+                f"MalwareBazaar family{sig_label} corroborated by {vt_ratio:.0%} VT detections"
+            ),
+        })
+        subtotal += consensus_bonus
+
+    return min(100, subtotal), factors
+
+
+def _score_file_mode(analysis: dict[str, Any]) -> tuple[int, list[dict[str, Any]]]:
+    """Local static + optional threat-intel scoring for uploaded files."""
+    factors: list[dict[str, Any]] = []
+    vt = analysis.get("virustotal") or {}
+    mb = analysis.get("malwarebazaar") or {}
 
     # 1. VirusTotal Detections (up to 40 pts)
-    vt = analysis.get("virustotal") or {}
     vt_points = 0
     if vt.get("status") == "ok":
         malicious = int(vt.get("malicious", 0))
@@ -98,7 +182,6 @@ def calculate_threat_score(analysis: dict[str, Any]) -> dict[str, Any]:
             })
 
     # 2. MalwareBazaar Hit (+25 pts)
-    mb = analysis.get("malwarebazaar") or {}
     mb_points = 0
     if mb.get("status") == "ok":
         mb_points = 25
@@ -234,6 +317,20 @@ def calculate_threat_score(analysis: dict[str, Any]) -> dict[str, Any]:
         + mismatch_points
         + ioc_points,
     )
+    return total_score, factors
+
+
+def calculate_threat_score(analysis: dict[str, Any]) -> dict[str, Any]:
+    """Calculate transparent 0-100 score, verdict, factors, and plain-English summary."""
+    scan_type = str(analysis.get("scan_type", "file"))
+    vt = analysis.get("virustotal") or {}
+    mb = analysis.get("malwarebazaar") or {}
+
+    if scan_type == "hash":
+        total_score, factors = _score_hash_mode(vt, mb)
+    else:
+        total_score, factors = _score_file_mode(analysis)
+
     verdict, severity = verdict_for_score(total_score)
     summary = _build_summary(scan_type, total_score, verdict, factors, vt, mb)
 

@@ -1,4 +1,4 @@
-"""Tests for explainable 0-100 threat scoring & verdict bands."""
+"""Tests for explainable 0-100 threat scoring across file and hash modes."""
 
 from app.services.analysis.scoring import calculate_threat_score, verdict_for_score
 
@@ -16,40 +16,121 @@ def test_verdict_bands():
     assert verdict_for_score(100) == ("Malicious", "critical")
 
 
-def test_clean_file_scores_zero():
-    result = calculate_threat_score({"scan_type": "file"})
-    assert result["score"] == 0
-    assert result["verdict"] == "Clean"
-    assert result["severity"] == "clean"
-    assert result["factors"] == []
+def test_clean_file_and_clean_hash():
+    file_res = calculate_threat_score({"scan_type": "file"})
+    assert file_res["score"] == 0
+    assert file_res["verdict"] == "Clean"
+    assert file_res["severity"] == "clean"
+    assert file_res["factors"] == []
+
+    hash_res = calculate_threat_score({
+        "scan_type": "hash",
+        "virustotal": {"status": "not_found"},
+        "malwarebazaar": {"status": "not_found"},
+    })
+    assert hash_res["score"] == 0
+    assert hash_res["verdict"] == "Clean"
+    assert hash_res["factors"] == []
 
 
-def test_intel_scoring_vt_and_malwarebazaar():
+def test_hash_mode_eicar_like():
     result = calculate_threat_score({
         "scan_type": "hash",
         "virustotal": {
             "status": "ok",
-            "malicious": 50,
+            "malicious": 65,
             "suspicious": 0,
-            "harmless": 5,
-            "undetected": 15,
-            "threat_label": "ransomware.lockbit",
+            "harmless": 0,
+            "undetected": 5,
+            "threat_label": "virus.eicar/test",
+            "sandbox_verdicts": [],
         },
-        "malwarebazaar": {
-            "status": "ok",
-            "signature": "LockBit",
-        },
+        "malwarebazaar": {"status": "not_found"},
     })
-    # 40 (VT) + 25 (MB) = 65 -> Likely malicious
-    assert result["score"] == 65
-    assert result["verdict"] == "Likely malicious"
-    assert result["severity"] == "high"
-    labels = [f["label"] for f in result["factors"]]
-    assert "VirusTotal Detections" in labels
-    assert "MalwareBazaar Match" in labels
+    assert result["score"] == 56
+    assert result["verdict"] == "Suspicious"
+    assert result["factors"][0]["label"] == "VirusTotal Detections"
+
+    # EICAR with VT + MalwareBazaar + Sandbox reaches 100
+    eicar_full = calculate_threat_score({
+        "scan_type": "hash",
+        "virustotal": {
+            "status": "ok",
+            "malicious": 68,
+            "suspicious": 0,
+            "harmless": 0,
+            "undetected": 2,
+            "sandbox_verdicts": [{"engine": "Zenbox", "category": "malicious"}],
+        },
+        "malwarebazaar": {"status": "ok", "signature": "EICAR"},
+    })
+    assert eicar_full["score"] == 98
+    assert eicar_full["verdict"] == "Malicious"
 
 
-def test_score_strictly_capped_at_100():
+def test_hash_mode_vt_only_and_mb_only():
+    # >= 30% VT detections gets at least 35 points
+    vt_30pct = calculate_threat_score({
+        "scan_type": "hash",
+        "virustotal": {
+            "status": "ok",
+            "malicious": 21,
+            "suspicious": 0,
+            "harmless": 0,
+            "undetected": 49,
+        },
+        "malwarebazaar": {"status": "not_found"},
+    })
+    assert vt_30pct["score"] >= 35
+    assert vt_30pct["verdict"] == "Low risk"
+
+    # MalwareBazaar-only hit scores 30
+    mb_only = calculate_threat_score({
+        "scan_type": "hash",
+        "virustotal": {"status": "not_found"},
+        "malwarebazaar": {"status": "ok", "signature": "Prometei"},
+    })
+    assert mb_only["score"] == 30
+    assert mb_only["verdict"] == "Low risk"
+    assert mb_only["factors"][0]["points"] == 30
+
+
+def test_hash_mode_prometei_style_case():
+    # MalwareBazaar verified family + >=30% VT detections must land in Malicious (80+)
+    prometei = calculate_threat_score({
+        "scan_type": "hash",
+        "virustotal": {
+            "status": "ok",
+            "malicious": 22,
+            "suspicious": 0,
+            "harmless": 0,
+            "undetected": 48,  # 31.4%
+            "threat_label": "trojan.prometei",
+            "sandbox_verdicts": [{"engine": "CAPA", "category": "malicious"}],
+        },
+        "malwarebazaar": {"status": "ok", "signature": "Prometei"},
+    })
+    assert prometei["score"] >= 80
+    assert prometei["verdict"] == "Malicious"
+    assert prometei["severity"] == "critical"
+
+    # Even without sandbox verdict, MB family + >=30% VT reaches 80+
+    prometei_no_sandbox = calculate_threat_score({
+        "scan_type": "hash",
+        "virustotal": {
+            "status": "ok",
+            "malicious": 21,
+            "suspicious": 0,
+            "harmless": 0,
+            "undetected": 49,
+        },
+        "malwarebazaar": {"status": "ok", "signature": "Prometei"},
+    })
+    assert prometei_no_sandbox["score"] >= 80
+    assert prometei_no_sandbox["verdict"] == "Malicious"
+
+
+def test_file_mode_scoring_unchanged_and_capped():
     result = calculate_threat_score({
         "scan_type": "file",
         "virustotal": {

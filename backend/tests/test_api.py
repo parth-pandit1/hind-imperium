@@ -121,7 +121,7 @@ def test_analyze_hash_normalized_and_vt_429_resilience(client: TestClient, monke
     assert result["hashes"]["sha256"] == upper_sha.lower()
     assert result["virustotal"]["status"] == "quota_reached"
     assert result["malwarebazaar"]["signature"] == "EICAR"
-    assert result["score"] == 25
+    assert result["score"] == 30
 
 
 def test_reject_invalid_hash(client: TestClient):
